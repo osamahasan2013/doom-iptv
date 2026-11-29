@@ -124,7 +124,7 @@ const SpatialNav = {
   root() {
     const m = UI.top(); if (m) return m.box;
     const ctx = $('.ctx'); if (ctx) return ctx;
-    if (Player.open_) { for (const s of ['.p-menu', '.p-side', '.p-err', '.p-next']) { const x = $(s, Player.el); if (x && !x.classList.contains('hidden')) return x; } return Player.el; }
+    if (Player.open_) { for (const s of ['.p-menu', '.p-side', '.p-err']) { const x = $(s, Player.el); if (x && !x.classList.contains('hidden')) return x; } return Player.el; }
     if (window.TvHome && TvHome.open_ && TvHome.el) return TvHome.el;
     return document.body;
   },
@@ -171,6 +171,13 @@ const SpatialNav = {
     if (!cur) { const f = this.focusables(root)[0]; f && f.focus(); return true; }
     // the big-screen icon menu: up/down = the next / previous icon in order (the gaps between the groups
     // used to make the content beside it look "closer"); toward the content = back where you were
+    // the player's control bar: left/right go button by button along the bar (sliders included); at its end, nothing
+    const bar = cur.closest('.p-ctrls');
+    if (bar && (dir === 'left' || dir === 'right')) {
+      const all = $$('button, input', bar).filter(x => x.offsetParent !== null && !x.disabled && x.tabIndex >= 0), n = all[all.indexOf(cur) + (dir === 'right' ? 1 : -1)];
+      if (n) { n.focus({ preventScroll: true }); return true; }
+      return false;
+    }
     const rail = cur.closest('.th-rail');
     if (rail) {
       const all = $$('.th-rb', rail).filter(b => b.offsetParent !== null), i = all.indexOf(cur), out = document.documentElement.dir === 'rtl' ? 'left' : 'right';
@@ -1477,7 +1484,10 @@ const App = {
         if (e.repeat && SpatialNav.busy) { e.preventDefault(); return; }
         const d = dirs[k]; const a = document.activeElement;
         if (!a || a === document.body) { this.ensureFocus(); e.preventDefault(); return; }
-        if (tgt.matches && tgt.matches('input[type=range]') && (d === 'left' || d === 'right')) return; // adjust slider
+        if (tgt.matches && tgt.matches('input[type=range]') && (d === 'left' || d === 'right')) {   // adjust the slider; at its end, move on (a full volume bar used to trap the focus)
+          const v = +tgt.value, lo = +tgt.min || 0, hi = tgt.max === '' ? 100 : +tgt.max, up = (d === 'right') !== (getComputedStyle(tgt).direction === 'rtl');
+          if (up ? v < hi : v > lo) return;
+        }
         if (textInput(tgt) && (d === 'left' || d === 'right')) { // move the caret; leave the field at its edge
           const v = tgt.value || ''; let st = null; try { st = tgt.selectionStart; } catch {}
           const rtl = getComputedStyle(tgt).direction === 'rtl'; const towardStart = (d === 'left') !== rtl;

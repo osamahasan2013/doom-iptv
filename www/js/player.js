@@ -175,7 +175,7 @@ const Player = {
       e.stopPropagation(); this.action(b.dataset.a, b); this.showUI();
     });
     const seek = $('.p-seek', el);
-    seek.addEventListener('input', () => { this.seeking = true; const d = this.dur(); $('.p-cur', el).textContent = fmtTime(seek.value / 1000 * d); this.showUI(); });
+    seek.addEventListener('input', () => { this.seeking = true; const d = this.dur(); $('.p-cur', el).textContent = fmtTime(seek.value / 1000 * d); seek.style.setProperty('--p', seek.value / 10 + '%'); this.showUI(); });
     seek.addEventListener('change', () => { const d = this.dur(); this.seekTo(seek.value / 1000 * d); this.seeking = false; });
     $('.p-vol', el).addEventListener('input', e => this.setVolume(e.target.value / 100));
     $('.p-subfile', el).addEventListener('change', e => this.loadSubFile(e.target.files[0]));
@@ -436,11 +436,34 @@ const Player = {
       this._nextShown = true; box.classList.remove('hidden');
       const label = nx.type === 'episode' ? `${esc(nx.seriesName || '')} ${t('sShort')}${nx.season} ${t('epShort')}${nx.episode}` : esc(nx.name);
       box.innerHTML = `<div>${listCtx ? t('nextUp') : t('nextEp')}: <b>${label}</b> — <span class="nx-n"></span></div><div class="row gap"><button class="btn primary" data-a="next">${t('play')}</button><button class="btn" data-a="cancelNext">${t('cancel')}</button></div>`;
-      if (document.body.classList.contains('tv')) $('[data-a=next]', box).focus();
+      $('[data-a=next]', box).focus({ preventScroll: true });   // ready for OK straight away
     }
     const s = $('.nx-n', box); if (s) s.textContent = n + 's';
   },
-  hideNext() { this._nextShown = false; clearInterval(this._nextIv); $('.p-next', this.el).classList.add('hidden'); },
+  /* While the "next episode" card is up it owns the remote: right (or any arrow) reaches it from anywhere,
+     left/right move between Play and Cancel, OK presses, up/down leave it for the controls, Back cancels it.
+     (Before, with the controls hidden, right seeked +10 s and OK only showed the controls.) */
+  nextKey(k, e) {
+    const box = $('.p-next', this.el), btns = $$('button', box), a = document.activeElement, i = btns.indexOf(a);
+    if (!btns.length) return false;
+    const back = k === 'Escape' || k === 'GoBack' || k === 'BrowserBack' || e.keyCode === 10009 || e.keyCode === 461 || (k === 'Backspace' && !(e.target.matches && e.target.matches('input')));
+    if (back) { if (i >= 0 || !this.el.classList.contains('ui')) { this._nextCancel = true; this.hideNext(); return true; } return false; }
+    if (i < 0) {   // not on the card yet
+      if (!this.el.classList.contains('ui')) { if (/^Arrow/.test(k)) { btns[0].focus({ preventScroll: true }); return true; } return false; }
+      // controls showing: right moves along the controls as usual; at the end of the row it goes on to the card
+      if (k === 'ArrowRight') {
+        const r = e.target.matches && e.target.matches('input[type=range]') ? e.target : null;
+        if (r && +r.value < (r.max === '' ? 100 : +r.max)) return false;   // a slider not at its end: right adjusts it
+        if (!SpatialNav.move('right')) btns[0].focus({ preventScroll: true }); this.showUI(); return true;
+      }
+      return false;
+    }
+    if (k === 'Enter') { a.click(); return true; }
+    if (k === 'ArrowRight' || k === 'ArrowLeft') { const ltr = getComputedStyle(box).direction !== 'rtl'; const n = btns[i + ((k === 'ArrowRight') === ltr ? 1 : -1)]; if (n) n.focus({ preventScroll: true }); return true; }
+    if (k === 'ArrowUp' || k === 'ArrowDown') { a.blur(); this.showUI(); const f = $('[data-a=toggle2]', this.el); f && f.focus({ preventScroll: true }); return true; }
+    return false;
+  },
+  hideNext() { const box = $('.p-next', this.el); if (box.contains(document.activeElement)) document.activeElement.blur(); this._nextShown = false; clearInterval(this._nextIv); $('.p-next', this.el).classList.add('hidden'); },
   isLive() { return this.item && this.item.type === 'live' && !(this.opts && this.opts.catchup); },
   paused() { return this.engine instanceof DemoEngine ? this.engine.paused : this.v.paused; },
   seekTo(s) {
@@ -543,7 +566,13 @@ const Player = {
     $('.p-seek', el).classList.toggle('hidden', live && !seekable);
     if (!this.seeking) {
       $('.p-cur', el).textContent = live ? '' : fmtTime(cur); $('.p-dur', el).textContent = live ? '' : fmtTime(d);
-      if (d) $('.p-seek', el).value = Math.round(cur / d * 1000);
+      if (d) {
+        // the watched part is drawn solid, what is already loaded lighter, the rest faint
+        const sk = $('.p-seek', el), pv = Math.round(cur / d * 1000); sk.value = pv;
+        let bf = 0; try { const b = this.v.buffered; for (let i = 0; i < b.length; i++) if (b.start(i) <= cur + 1) bf = Math.max(bf, b.end(i)); } catch {}
+        const p = (pv / 10).toFixed(1) + '%', bq = Math.max(pv / 10, Math.min(100, bf / d * 100)).toFixed(1) + '%';
+        if (p !== this._sp || bq !== this._sb) { this._sp = p; this._sb = bq; sk.style.setProperty('--p', p); sk.style.setProperty('--b', bq); }
+      }
     }
     this.nextCheck(cur, d, live);
     if (!paused) {
@@ -794,6 +823,7 @@ const Player = {
       if (a && el.contains(a) && a.matches('button, [data-a], input[type=checkbox]') && el.classList.contains('ui')) { a.click(); return true; }
     }
     const menuOpen = ['.p-menu', '.p-side', '.p-stats', '.p-sync'].some(x => !$(x, el).classList.contains('hidden'));
+    if (this._nextShown && !menuOpen && this.nextKey(k, e)) { e.preventDefault(); return true; }
     const uiShown = el.classList.contains('ui');
     if (k === 'Escape' || k === 'Backspace' && !(e.target.matches && e.target.matches('input')) || k === 'GoBack' || k === 'BrowserBack' || code === 10009 || code === 461) {
       e.preventDefault();
