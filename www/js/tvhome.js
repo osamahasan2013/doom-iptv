@@ -287,8 +287,9 @@ const TvHome = {
   /* cinema look: a poster card (the whole poster, title under it) */
   pcard(it, list) {
     const p = it._p, pst = it.img || (p && p.item.seriesImg) || '';
-    const title = p && p.item.seriesName ? p.item.seriesName : it.name;
-    const sub = p && p.item.seriesName ? t('sShort') + p.item.season + ' ' + t('epShort') + p.item.episode : (it.year || '');
+    const ep = p && p.item.seriesName ? p.item : it.type === 'episode' && it.seriesName ? it : null;   // an episode: the series' name + S/E
+    const title = ep ? ep.seriesName : it.name;
+    const sub = ep ? t('sShort') + ep.season + ' ' + t('epShort') + ep.episode : (it.year || '');
     const c = h('button', { class: 'th-card cn-p', 'aria-label': title },
       h('div', { class: 'th-img' }, App.imgEl(pst, title)),
       +it.rating > 0 ? h('span', { class: 'th-rate' }, h('em', {}, '★'), ' ' + (+it.rating).toFixed(1)) : null,
@@ -309,8 +310,8 @@ const TvHome = {
       if (cont.length) cats.push({ id: '__cont', name: t('rowContinue'), items: cont });
       cats.push({ id: '__new', name: t(sec === 'movies' ? 'rowNewMovies' : 'rowNewSeries'), items: this.list(sec, 'added', 400) });
     }
-    const fav = (Lists.data.find(l => l.id === 'fav') || { items: [] }).items.filter(x => (sec === 'live' ? x.type === 'live' : sec === 'series' ? x.type === 'series' : x.type === 'movie'));
-    if (fav.length) cats.push({ id: '__fav', name: t('rowFav'), items: fav.slice().reverse().map(x => App.findItem(sec, x.id, x.pl) || x) });
+    const fav = (Lists.data.find(l => l.id === 'fav') || { items: [] }).items.filter(x => (sec === 'live' ? x.type === 'live' : sec === 'series' ? x.type === 'series' || x.type === 'episode' : x.type === 'movie'));
+    if (fav.length) cats.push({ id: '__fav', name: t('rowFav'), items: fav.slice().reverse().map(x => x.type === 'episode' ? x : App.findItem(sec, x.id, x.pl) || x) });
     for (const c of App.visibleCats(sec)) { const items = by.get(c.id); if (items && items.length) cats.push({ id: c.id, name: c.name, items }); }
     const col = h('div', { class: 'cn-cats' }), gbox = h('div', { class: 'cn-gridbox' });
     box.appendChild(h('div', { class: 'cn-sec' }, col, gbox));
@@ -344,7 +345,8 @@ const TvHome = {
     const bd = it.bd || this.bdc[keyOf(it)] || '';
     const sub = p ? (() => { const left = Math.max(0, (p.dur - p.pos) / 60); return left >= 60 ? t('hLeft', { h: Math.floor(left / 60), m: Math.round(left % 60) }) : t('minLeft', { n: Math.max(1, Math.round(left)) }); })()
       : [it.type === 'movie' ? t('movie') : it.type === 'series' ? t('show') : t('channel'), it.year].filter(Boolean).join(' · ');
-    const title = p && p.item.seriesName ? p.item.seriesName + ' · ' + t('sShort') + p.item.season + t('epShort') + p.item.episode : it.name;
+    const title = p && p.item.seriesName ? p.item.seriesName + ' · ' + t('sShort') + p.item.season + t('epShort') + p.item.episode
+      : it.type === 'episode' && it.seriesName ? it.seriesName + ' · ' + t('sShort') + it.season + t('epShort') + it.episode : it.name;
     // wide picture when we have one; otherwise the whole poster on the side over a dimmed copy of it (no ugly crops)
     const pst = it.img || (p && p.item.seriesImg) || '';
     const imgBox = live ? h('div', { class: 'th-img' }, App.imgEl(it.img, it.name, 'logo'))

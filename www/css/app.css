@@ -747,3 +747,13 @@ body.exo-on > *:not(.player):not(.modal-back):not(#toasts):not(script) { visibil
 body.tv .player input.p-seek[type=range] { height: 14px; } body.tv .player input.p-seek[type=range]:focus { height: 18px; }
 body.tv .player .p-seekrow { font-size: 20px; }
 .p-next button:focus { outline: 3px solid #fff !important; outline-offset: 2px; }
+
+/* details page: an episode row + its own buttons (add THIS episode to favourites / a list, download it) */
+.thd-epw { display: flex; align-items: center; gap: 12px; max-width: 1180px; }
+.thd-epw .thd-ep { flex: 1; min-width: 0; }
+.thd-eas { flex: none; display: flex; flex-direction: column; gap: 8px; }
+.thd-ea { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.18); }
+.thd-ea .ic { width: 20px; height: 20px; }
+.thd-ea.on { color: #ffc531; border-color: rgba(255,197,49,.5); } .thd-ea.on .ic { fill: #ffc531; }
+.thd-ea:focus { outline: 3px solid #fff !important; outline-offset: 2px; background: rgba(255,255,255,.2); }
+.thd-et .marks { position: absolute; top: 6px; inset-inline-start: 6px; }

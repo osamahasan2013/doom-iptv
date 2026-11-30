@@ -165,13 +165,25 @@ const TvDetail = {
     const p = Progress.get(e), mins = TvHome.dur(e.duration);
     const r = h('button', { class: 'thd-ep' + (p && p.done ? ' done' : '') },
       h('span', { class: 'thd-en' }, String(e.episode)),
-      h('div', { class: 'thd-et' }, App.imgEl(e.img, e.name), p && p.dur ? h('div', { class: 'th-prog' }, h('i', { style: { width: (p.done ? 100 : Math.min(100, p.pos / p.dur * 100)) + '%' } })) : null),
+      h('div', { class: 'thd-et' }, App.imgEl(e.img, e.name), App.marks(e), p && p.dur ? h('div', { class: 'th-prog' }, h('i', { style: { width: (p.done ? 100 : Math.min(100, p.pos / p.dur * 100)) + '%' } })) : null),
       h('div', { class: 'thd-ex' },
         h('div', { class: 'thd-eh' }, h('b', {}, e.name || `${t('episode')} ${e.episode}`), mins ? h('small', {}, mins) : null, p && p.done ? h('span', { class: 'ok', html: ic('check') }) : null),
         e.plot ? h('p', {}, e.plot) : null));
     r._k = keyOf(e);
-    r.addEventListener('click', () => { TvHome.view.lastEp = keyOf(e); Player.open(e, { list: all, index: all.indexOf(e) }); });
-    return r;
+    const play = () => { TvHome.view.lastEp = keyOf(e); Player.open(e, { list: all, index: all.indexOf(e) }); };
+    r.addEventListener('click', () => { if (r._lp) { r._lp = false; return; } play(); });
+    App.bindPress(r, e, play);   // long OK on an episode: favourites / your lists for THIS episode (as set in Settings)
+    // the same for a plain OK: star = add this episode to favourites or a list, arrow = download it
+    const star = h('button', { class: 'thd-ea' + (Lists.inAny(e) ? ' on' : ''), title: t('addToList'), 'aria-label': t('addToList'), html: ic('star') });
+    star.addEventListener('focus', () => star.classList.toggle('on', Lists.inAny(e)));   // after a long OK changed it
+    star.addEventListener('click', () => UI.listPicker(e, () => { star.classList.toggle('on', Lists.inAny(e)); App.refreshMarks(r, e); }));
+    const acts = h('div', { class: 'thd-eas' }, star);
+    if (typeof Downloads !== 'undefined') {
+      const d0 = Downloads.find(e), dl = h('button', { class: 'thd-ea' + (d0 ? ' on' : ''), title: t('download'), 'aria-label': t('download'), html: d0 && d0.status === 'done' ? ic('check') : ic('download') });
+      dl.addEventListener('click', () => { Downloads.add(e); dl.classList.add('on'); });
+      acts.appendChild(dl);
+    }
+    return h('div', { class: 'thd-epw' }, r, acts);
   },
   more(page, it) {
     const sec = it.type === 'series' ? 'series' : 'movies';
