@@ -73,7 +73,8 @@ async function attachStream(video, url, { live = false, mime = '', onFatal, star
         });
         hls.loadSource(url); hls.attachMedia(video);
         video.play().catch(() => {});
-        return { name: 'hls.js', hls, destroy() { try { hls.destroy(); } catch {} } };
+        let rx = 0; hls.on(Hls.Events.FRAG_LOADED, (_, d) => { const st = d && d.frag && d.frag.stats; rx += (st && (st.loaded || st.total)) || 0; });   // data used (Usage)
+        return { name: 'hls.js', hls, bytes: () => rx, destroy() { try { hls.destroy(); } catch {} } };
       }
     } catch (e) { console.warn('hls.js unavailable, using native', e); }
   }
@@ -84,7 +85,8 @@ async function attachStream(video, url, { live = false, mime = '', onFatal, star
         const p = mpegts.createPlayer({ type: 'mpegts', isLive: live, url }, { enableWorker: true, liveBufferLatencyChasing: live, lazyLoad: !live, autoCleanupSourceBuffer: true });
         p.on(mpegts.Events.ERROR, (type, detail) => onFatal && onFatal(detail || type));
         p.attachMediaElement(video); p.load(); p.play() && p.play().catch && p.play().catch(() => {});
-        return { name: 'mpegts.js', mp: p, destroy() { try { p.pause(); p.unload(); p.detachMediaElement(); p.destroy(); } catch {} } };
+        let rx = 0, lastT = 0; p.on(mpegts.Events.STATISTICS_INFO, s => { const n = performance.now(); if (lastT) rx += (s.speed || 0) * 1024 * Math.min(5, (n - lastT) / 1000); lastT = n; });   // KB/s over time = data used
+        return { name: 'mpegts.js', mp: p, bytes: () => rx, destroy() { try { p.pause(); p.unload(); p.detachMediaElement(); p.destroy(); } catch {} } };
       }
     } catch (e) { console.warn('mpegts.js unavailable', e); }
   }
@@ -93,7 +95,7 @@ async function attachStream(video, url, { live = false, mime = '', onFatal, star
   // resume: tell the player the start time up front (#t=) — it then asks the server for that part of the file
   // directly, instead of loading from the start and jumping (two requests at once, which many IPTV servers refuse)
   video.src = !live && startAt > 0 ? url + '#t=' + startAt.toFixed(1) : url; video.load(); video.play().catch(() => {});
-  return { name: 'native', startsAt: !live && startAt > 0, destroy() { video.removeEventListener('error', onErr); try { video.pause(); video.removeAttribute('src'); video.load(); } catch {} } };
+  return { name: 'native', startsAt: !live && startAt > 0, bytes: () => (video.webkitVideoDecodedByteCount || 0) + (video.webkitAudioDecodedByteCount || 0), destroy() { video.removeEventListener('error', onErr); try { video.pause(); video.removeAttribute('src'); video.load(); } catch {} } };
 }
 
 function srtToVtt(txt) {

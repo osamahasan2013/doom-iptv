@@ -50,7 +50,7 @@ const Trailer = {
   /* muted preview behind the page; host = the background box to sit in */
   play(host, raw, where) {
     const id = this.idOf(raw);
-    if (!host || !id || this.bad.has(id) || !this.allowed(where) || navigator.onLine === false || (window.Player && Player.open_)) return this.stop();
+    if (!host || !id || this.bad.has(id) || !this.allowed(where) || navigator.onLine === false || (typeof Player !== 'undefined' && Player.open_)) return this.stop();
     if (this.cur === id && this.fr && this.layer.parentNode === host) return;
     this.init(); this.stop(true);
     if (!this.layer) this.layer = h('div', { class: 'trl' });

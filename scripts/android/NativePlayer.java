@@ -81,6 +81,13 @@ public class NativePlayer extends Plugin {
         }
     };
 
+    /** traffic(): bytes this app has sent + received since the device started (for the data-usage page) */
+    @PluginMethod public void traffic(PluginCall call) {
+        int uid = android.os.Process.myUid();
+        long rx = android.net.TrafficStats.getUidRxBytes(uid), tx = android.net.TrafficStats.getUidTxBytes(uid);
+        JSObject r = new JSObject(); r.put("ok", rx >= 0); r.put("bytes", Math.max(0, rx) + Math.max(0, tx)); call.resolve(r);
+    }
+
     @PluginMethod public void available(PluginCall call) { JSObject r = new JSObject(); r.put("ok", true); call.resolve(r); }
 
     /** load({ url, start (s), live, mime, ua, aspect, sub }) */

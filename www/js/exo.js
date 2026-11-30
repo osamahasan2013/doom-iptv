@@ -75,7 +75,7 @@ class NativeVideo extends EventTarget {
     this._fatal = onFatal; this.error = null; this._on = true; this._rs = 0; this._t = live ? 0 : startAt || 0; this._d = NaN; this._buf = 0; this._paused = false; this._playing = false; this._tracks = { audio: [], text: [] };
     this.currentSrc = this.src = url;
     const ua = (window.Settings && Settings.get('userAgent')) || navigator.userAgent || 'DOOM-IPTV';
-    await Exo.plugin().load({ url, start: !live && startAt > 0 ? startAt : 0, live, mime: mime || '', ua, aspect: (window.Player && Player.aspect) || 'fit', sub: SUB_SCALE[Settings.get('subSize') || 'm'] || 1 });
+    await Exo.plugin().load({ url, start: !live && startAt > 0 ? startAt : 0, live, mime: mime || '', ua, aspect: (typeof Player !== 'undefined' && Player.aspect) || 'fit', sub: SUB_SCALE[Settings.get('subSize') || 'm'] || 1 });
     this._vol !== 1 || this._muted ? Exo.call('volume', { v: this._muted ? 0 : this._vol }) : null;
     return { name: 'android', native: true, startsAt: !live && startAt > 0, destroy: () => { this._on = false; this._fatal = null; Exo.call('stop'); } };
   }
