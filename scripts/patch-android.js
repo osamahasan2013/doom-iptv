@@ -67,6 +67,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NativePlayer.class);   // Android's own video player (optional engine, see www/js/exo.js)
         registerPlugin(BootStart.class);   // start the app when the device turns on (optional)
         super.onCreate(savedInstanceState);
+        if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().setBackgroundColor(0xFF0E0C0E);   // dark like the intro until the page paints
         goFullScreen();
         focusWebView();
         // "Add from your phone": small page on the home network, address shown on screen as a QR code
@@ -223,5 +224,28 @@ if (fs.existsSync(gradle)) {
   g += '\nandroid {\n    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n}\n';
   fs.writeFileSync(gradle, g);
   console.log('build.gradle: Media3 (ExoPlayer) added');
+  }
+}
+
+// Launch screen = the intro's dark background, nothing else. The default (Theme.SplashScreen) shows the app
+// icon as a still picture before the page starts, so the intro looked like it began twice.
+{
+  const res = path.join(__dirname, '..', 'android', 'app', 'src', 'main', 'res');
+  const styles = path.join(res, 'values', 'styles.xml');
+  if (fs.existsSync(styles)) {
+    fs.mkdirSync(path.join(res, 'drawable'), { recursive: true });
+    fs.writeFileSync(path.join(res, 'drawable', 'doom_blank.xml'), '<?xml version="1.0" encoding="utf-8"?>\n<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><solid android:color="#00000000" /><size android:width="1dp" android:height="1dp" /></shape>\n');
+    fs.writeFileSync(path.join(res, 'values', 'doom_colors.xml'), '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="doom_bg">#0E0C0E</color>\n</resources>\n');
+    let st = fs.readFileSync(styles, 'utf8');
+    st = st.replace(/<style name="AppTheme\.NoActionBarLaunch"[\s\S]*?<\/style>/, `<style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/doom_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/doom_blank</item>
+        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
+        <item name="android:windowBackground">@color/doom_bg</item>
+        <item name="android:background">@color/doom_bg</item>
+    </style>`);
+    st = st.replace(/(<style name="AppTheme\.NoActionBar"[^>]*>)/, '$1\n        <item name="android:windowBackground">@color/doom_bg</item>');
+    fs.writeFileSync(styles, st);
+    console.log('launch screen: plain dark (no still icon before the intro)');
   }
 }

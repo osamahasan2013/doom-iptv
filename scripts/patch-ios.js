@@ -10,4 +10,11 @@ add('UIStatusBarHidden', '<true/>');
 add('UIViewControllerBasedStatusBarAppearance', '<false/>');
 add('LSSupportsOpeningDocumentsInPlace', '<true/>');
 fs.writeFileSync(plist, x);
+// the version shown on the iPhone = the release number (1.0.N), not 1.0
+const n = parseInt(process.env.DOOM_BUILD || '0', 10);
+const pbx = path.join(__dirname, '..', 'ios', 'App', 'App.xcodeproj', 'project.pbxproj');
+if (n && fs.existsSync(pbx)) {
+  fs.writeFileSync(pbx, fs.readFileSync(pbx, 'utf8').replace(/MARKETING_VERSION = [^;]+;/g, `MARKETING_VERSION = 1.0.${n};`).replace(/CURRENT_PROJECT_VERSION = [^;]+;/g, `CURRENT_PROJECT_VERSION = ${n};`));
+  console.log('iOS version 1.0.' + n);
+}
 console.log('iOS Info.plist patched (http servers, background audio, file sharing)');

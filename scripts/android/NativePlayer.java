@@ -209,7 +209,7 @@ public class NativePlayer extends Plugin {
             view = null;
         }
         WebView wv = getBridge() != null ? getBridge().getWebView() : null;
-        if (wv != null) wv.setBackgroundColor(Color.BLACK);
+        if (wv != null) wv.setBackgroundColor(0xFF0E0C0E);
     }
 
     private static String mimeOf(String url, String mime) {
