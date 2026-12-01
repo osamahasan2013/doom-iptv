@@ -1,5 +1,5 @@
 import numpy as np, subprocess, sys
-W, H, FPS, L = 2560, 720, 30, 4.0
+W, H, FPS, L = 1920, 540, 30, 4.0   # 1080p-class size: every TV's video chip plays it (2560 wide may fall back to slow software decoding)
 BG = np.array([14, 12, 14], np.float32) / 255
 xs = (np.arange(W, dtype=np.float32) + .5) / H          # x in "height" units (aspect kept)
 ys = 1 - (np.arange(H, dtype=np.float32) + .5) / H      # y up, 0 at the bottom
@@ -29,11 +29,11 @@ def color(f):
     c = np.zeros(f.shape + (3,), np.float32) + np.array([.35, .03, .01], np.float32)
     for (a, b), col in [((.12, .45), (.95, .22, .02)), ((.4, .7), (1, .55, .08)), ((.68, .9), (1, .82, .35)), ((.94, 1), (1, .93, .7))]:
         k = ss(a, b, f)[..., None]; c = c + (np.array(col, np.float32) - c) * k
-    al = ss(.05, .42, f)[..., None]
+    al = (ss(.05, .42, f) * ss(1.0, .7, Y))[..., None]   # fades out near the top edge (no mask needed in the page)
     return c * al + BG * (1 - al)
 N = int(L * FPS)
 enc = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
-  '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-level', '5.1', '-movflags', '+faststart', '-an', 'fire.mp4'], stdin=subprocess.PIPE)
+  '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-pix_fmt', 'yuv420p', '-profile:v', 'main', '-level', '4.0', '-movflags', '+faststart', '-an', sys.argv[1] if len(sys.argv) > 1 else 'fire.mp4'], stdin=subprocess.PIPE)
 for i in range(N):
     t = i / FPS; w = t / L
     f = flame(t + 10) * (1 - w) + flame(t + 10 - L) * w      # seamless loop: the end blends back into the start
