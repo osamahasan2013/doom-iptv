@@ -66,6 +66,7 @@ public class StreamProxy {
             Map<String, String> hdr = new HashMap<>();
             while ((line = in.readLine()) != null && line.length() > 0) { int i = line.indexOf(':'); if (i > 0) hdr.put(line.substring(0, i).trim().toLowerCase(), line.substring(i + 1).trim()); }
             OutputStream out = client.getOutputStream();
+            if (path.startsWith("/f?p=")) { serveFile(URLDecoder.decode(path.substring(5).split("&")[0], "UTF-8"), method, hdr, out); return; }
             int q = path.indexOf("u="); if (q < 0) { reply(out, "400 Bad Request"); client.close(); return; }
             String target = URLDecoder.decode(path.substring(q + 2).split("&")[0], "UTF-8");
             key = target;
@@ -110,6 +111,40 @@ public class StreamProxy {
         } finally {
             if (key != null) synchronized (current) { if (current.get(key) == me) current.remove(key); }
             me.kill();
+        }
+    }
+
+    /**
+     * A downloaded movie from the app's own storage, with seeking (Range). The WebView's built-in file server
+     * answers every partial request from the start of the file, so a downloaded movie could not be jumped in.
+     * GET /f?p=<absolute path>   — only files of the app's download folder.
+     */
+    private static void serveFile(String p, String method, Map<String, String> hdr, OutputStream out) throws IOException {
+        java.io.File f = new java.io.File(p);
+        if (p.contains("..") || !p.contains("/files/doom/") || !f.isFile()) { reply(out, "404 Not Found"); return; }
+        long size = f.length(), from = 0, to = size - 1; boolean part = false;
+        String r = hdr.get("range");
+        if (r != null && r.startsWith("bytes=")) {
+            String[] ab = r.substring(6).split(",")[0].split("-", -1);
+            try {
+                if (ab[0].isEmpty()) { long n = Long.parseLong(ab[1]); from = Math.max(0, size - n); }
+                else { from = Long.parseLong(ab[0]); if (ab.length > 1 && !ab[1].isEmpty()) to = Math.min(size - 1, Long.parseLong(ab[1])); }
+                part = true;
+            } catch (NumberFormatException ignored) {}
+            if (from >= size) { out.write(("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */" + size + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").getBytes("ISO-8859-1")); return; }
+        }
+        String low = p.toLowerCase(), type = low.endsWith(".mkv") ? "video/x-matroska" : low.endsWith(".webm") ? "video/webm" : low.endsWith(".avi") ? "video/x-msvideo" : low.endsWith(".ts") ? "video/mp2t" : "video/mp4";
+        long len = to - from + 1;
+        StringBuilder sb = new StringBuilder(part ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n");
+        sb.append("Content-Type: ").append(type).append("\r\nAccept-Ranges: bytes\r\nContent-Length: ").append(len).append("\r\n");
+        if (part) sb.append("Content-Range: bytes ").append(from).append('-').append(to).append('/').append(size).append("\r\n");
+        sb.append("Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n");
+        out.write(sb.toString().getBytes("ISO-8859-1")); out.flush();
+        if ("HEAD".equals(method)) return;
+        try (java.io.RandomAccessFile in = new java.io.RandomAccessFile(f, "r")) {
+            in.seek(from); byte[] buf = new byte[256 * 1024]; long left = len; int n;
+            while (left > 0 && (n = in.read(buf, 0, (int) Math.min(buf.length, left))) > 0) { out.write(buf, 0, n); left -= n; }
+            out.flush();
         }
     }
 

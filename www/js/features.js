@@ -19,11 +19,14 @@ async function blobFromChunks(id, type) {
 }
 const dropChunks = id => IDB.delRange('chunks', [id, 0], [id, Number.MAX_SAFE_INTEGER]).catch(() => {});
 const nativeFS = () => isNative() && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Filesystem.downloadFile ? window.Capacitor.Plugins.Filesystem : null;
+// Android app: our own downloader (scripts/android/Downloader.java) — big files, resume, pause, redirects
+const nativeDL = () => { const C = window.Capacitor; return C && C.getPlatform && C.getPlatform() === 'android' && C.isPluginAvailable && C.isPluginAvailable('Downloader') && typeof capPlugin === 'function' ? capPlugin('Downloader') : null; };
+const dlFile = d => d.id + '.' + (d.ext || 'mp4');
 const rawFetch = (...a) => (window.CapacitorWebFetch || fetch)(...a);
 
 /* ---------------- downloads ---------------- */
 const Downloads = {
-  list: LS.get('downloads', []), ctrls: new Map(), running: false, listeners: new Set(),
+  list: LS.get('downloads', []), ctrls: new Map(), waits: new Map(), running: false, listeners: new Set(),
   save() { LS.set('downloads', this.list.map(d => Object.assign({}, d, { status: d.status === 'running' ? 'paused' : d.status }))); this.emit(); },
   emit: debounce(function () { Downloads.listeners.forEach(f => { try { f(); } catch {} }); }, 150),
   find(item) { return this.list.find(d => d.key === keyOf(item)); },
@@ -60,8 +63,26 @@ const Downloads = {
       if (d.status === 'running') { d.bytes = d.total; d.status = 'done'; }
       return;
     }
+    const dl = nativeDL();
+    if (dl) {
+      let lastSave = Date.now();
+      await new Promise((res, rej) => {
+        let sub = null, over = false;
+        const end = (fn, x) => { if (over) return; over = true; this.waits.delete(d.id); Promise.resolve(sub).then(s => s && s.remove && s.remove()).catch(() => {}); fn(x); };
+        sub = dl.addListener('dl', e => {
+          if (!e || e.id !== dlFile(d)) return;
+          if (e.bytes != null) d.bytes = e.bytes; if (e.total) d.total = e.total;
+          if (e.state === 'progress') { this.emit(); if (Date.now() - lastSave > 3000) { lastSave = Date.now(); LS.set('downloads', this.list); } }
+          else if (e.state === 'done') { d.nativeFile = e.path; d.status = 'done'; end(res); }
+          else if (e.state === 'error') end(rej, new Error(e.msg || 'download failed'));
+        });
+        this.waits.set(d.id, () => end(res));   // pause / remove: stop waiting, the part already saved stays
+        Promise.resolve(dl.start({ id: dlFile(d), url, ua: navigator.userAgent })).catch(e => end(rej, e));
+      });
+      return;
+    }
     const fs = nativeFS();
-    if (fs) { // Android / iOS app: native downloader writes straight to app storage
+    if (fs) { // iOS app: native downloader writes straight to app storage
       const path = 'doom/' + d.id + '.' + d.ext;
       const sub = await fs.addListener('progress', p => { if (p.url === url) { d.bytes = p.bytes; d.total = p.contentLength; this.emit(); } });
       try { const r = await fs.downloadFile({ url, path, directory: 'DATA', recursive: true, progress: true }); d.nativePath = r.path || path; d.status = 'done'; }
@@ -90,17 +111,23 @@ const Downloads = {
       if (d.status === 'paused') return; throw e;
     } finally { this.ctrls.delete(d.id); }
   },
-  pause(d) { if (d.status === 'running') { d.status = 'paused'; const c = this.ctrls.get(d.id); c && c.abort(); } else if (d.status === 'queued') d.status = 'paused'; this.save(); },
+  stopNative(d) { const dl = nativeDL(); if (dl) Promise.resolve(dl.stop({ id: dlFile(d) })).catch(() => {}); const w = this.waits.get(d.id); w && w(); },
+  pause(d) { if (d.status === 'running') { d.status = 'paused'; const c = this.ctrls.get(d.id); c && c.abort(); this.stopNative(d); } else if (d.status === 'queued') d.status = 'paused'; this.save(); },
   resume(d) { d.status = 'queued'; d.err = null; this.save(); this.pump(); },
   async remove(d) {
-    if (d.status === 'running') { d.status = 'paused'; const c = this.ctrls.get(d.id); c && c.abort(); }
+    if (d.status === 'running') { d.status = 'paused'; const c = this.ctrls.get(d.id); c && c.abort(); this.stopNative(d); }
     this.list = this.list.filter(x => x !== d); this.save();
+    { const dl = nativeDL(); if (dl) try { await dl.remove({ id: dlFile(d) }); } catch {} }
     await dropChunks(d.id);
     const fs = nativeFS(); if (fs && d.nativePath) { try { await fs.deleteFile({ path: 'doom/' + d.id + '.' + d.ext, directory: 'DATA' }); } catch {} }
   },
   async play(d) {
     const it = Object.assign({}, d.item, { offline: true });
     if (d.demoUrl) return Player.open(it, null, { url: d.demoUrl });
+    if (d.nativeFile) {   // through the app's local server: seeking works (the WebView's own file server can't seek)
+      const px = window.DOOM_PROXY && /\/v\?u=$/.test(window.DOOM_PROXY) ? window.DOOM_PROXY.replace(/\/v\?u=$/, '/f?p=') + encodeURIComponent(d.nativeFile) : window.Capacitor.convertFileSrc('file://' + d.nativeFile);
+      return Player.open(it, null, { url: px, mime: MIME[d.ext] });
+    }
     if (d.nativePath) return Player.open(it, null, { url: window.Capacitor.convertFileSrc(d.nativePath) });
     const blob = await blobFromChunks(d.id, MIME[d.ext] || 'video/mp4');
     const url = URL.createObjectURL(blob);

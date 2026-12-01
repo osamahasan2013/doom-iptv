@@ -36,6 +36,7 @@ if (mainJava) {
   fs.writeFileSync(path.join(path.dirname(mainJava), 'PairServer.java'), fs.readFileSync(path.join(__dirname, 'android', 'PairServer.java'), 'utf8').replace(/^package\s+[\w.]+;/m, `package ${pkg};`));
   fs.writeFileSync(path.join(path.dirname(mainJava), 'BootStart.java'), fs.readFileSync(path.join(__dirname, 'android', 'BootStart.java'), 'utf8').replace(/^package\s+[\w.]+;/m, `package ${pkg};`));
   fs.writeFileSync(path.join(path.dirname(mainJava), 'NativePlayer.java'), fs.readFileSync(path.join(__dirname, 'android', 'NativePlayer.java'), 'utf8').replace(/^package\s+[\w.]+;/m, `package ${pkg};`));
+  fs.writeFileSync(path.join(path.dirname(mainJava), 'Downloader.java'), fs.readFileSync(path.join(__dirname, 'android', 'Downloader.java'), 'utf8').replace(/^package\s+[\w.]+;/m, `package ${pkg};`));
   fs.writeFileSync(path.join(path.dirname(mainJava), 'StreamProxy.java'), fs.readFileSync(path.join(__dirname, 'android', 'StreamProxy.java'), 'utf8').replace(/^package\s+[\w.]+;/m, `package ${pkg};`));
   fs.writeFileSync(mainJava, `package ${pkg};
 
@@ -65,6 +66,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(NativePlayer.class);   // Android's own video player (optional engine, see www/js/exo.js)
+        registerPlugin(Downloader.class);   // movie / episode downloads (www/js/features.js)
         registerPlugin(BootStart.class);   // start the app when the device turns on (optional)
         super.onCreate(savedInstanceState);
         if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().setBackgroundColor(0xFF0E0C0E);   // dark like the intro until the page paints
