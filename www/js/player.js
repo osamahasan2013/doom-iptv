@@ -490,7 +490,9 @@ const Player = {
     this.osd(`${ic('vol')} ${Math.round(this.v.volume * 100)}%`, true); LS.set('volume', this.v.volume);
   },
   setBrightness(x, silent) {
-    this.brightness = x; this.v.style.filter = x === 1 ? '' : `brightness(${x})`;
+    this.brightness = x;
+    if (this.v.isNative) Exo.call('bright', { v: x });   // the Android player's picture is not part of the page: tinted natively
+    else this.v.style.filter = x === 1 ? '' : `brightness(${x})`;
     if (!silent) this.osd(`${ic('sun')} ${Math.round(x * 100)}%`, true);
   },
   setSpeed(r) {

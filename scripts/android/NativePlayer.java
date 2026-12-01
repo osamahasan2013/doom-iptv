@@ -5,6 +5,11 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Paint;
+import android.view.SurfaceView;
+import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
@@ -54,6 +59,8 @@ public class NativePlayer extends Plugin {
     private PlayerView view;
     private final Handler main = new Handler(Looper.getMainLooper());
     private boolean ticking;
+    private TextureView tex;      // only while the brightness is changed (a SurfaceView can't be tinted)
+    private float bright = 1f;
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (player == null) { ticking = false; return; }
@@ -164,6 +171,40 @@ public class NativePlayer extends Plugin {
             call.resolve();
         });
     }
+    /** bright({ v }): 1 = normal, 0.2..2. The picture is drawn through a TextureView with a colour matrix
+     *  while it is not 1 (the usual SurfaceView is drawn by the system and can't be changed). */
+    @PluginMethod public void bright(PluginCall call) {
+        final float v = (float) (double) call.getDouble("v", 1.0);
+        main.post(() -> { applyBright(v); call.resolve(); });
+    }
+
+    private void applyBright(float v) {
+        bright = Math.max(.1f, Math.min(3f, v));
+        if (view == null || player == null) return;
+        View sv = view.getVideoSurfaceView();
+        ViewGroup frame = (ViewGroup) view.findViewById(androidx.media3.ui.R.id.exo_content_frame);
+        if (Math.abs(bright - 1f) < .01f) {
+            if (tex != null) {
+                if (sv instanceof SurfaceView) { sv.setVisibility(View.VISIBLE); player.setVideoSurfaceView((SurfaceView) sv); }
+                if (tex.getParent() instanceof ViewGroup) ((ViewGroup) tex.getParent()).removeView(tex);
+                tex = null;
+            }
+            return;
+        }
+        if (tex == null && frame != null) {
+            tex = new TextureView(getContext());
+            tex.setFocusable(false);
+            frame.addView(tex, 1, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            if (sv != null) sv.setVisibility(View.GONE);
+            player.setVideoTextureView(tex);
+        }
+        if (tex != null) {
+            ColorMatrix m = new ColorMatrix(new float[] { bright, 0, 0, 0, 0,  0, bright, 0, 0, 0,  0, 0, bright, 0, 0,  0, 0, 0, 1, 0 });
+            Paint p = new Paint(); p.setColorFilter(new ColorMatrixColorFilter(m));
+            tex.setLayerPaint(p);
+        }
+    }
+
     /** stop: between two videos (keeps the player and its view) */
     @PluginMethod public void stop(PluginCall call) { main.post(() -> { if (player != null) { player.stop(); player.clearMediaItems(); } call.resolve(); }); }
     /** release: the player screen was closed */
@@ -209,6 +250,7 @@ public class NativePlayer extends Plugin {
 
     private void releaseAll() {
         ticking = false; main.removeCallbacks(tick);
+        tex = null; bright = 1f;
         if (player != null) { player.removeListener(listener); player.release(); player = null; }
         if (view != null) {
             view.setPlayer(null);
