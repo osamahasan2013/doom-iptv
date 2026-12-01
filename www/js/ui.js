@@ -1374,9 +1374,9 @@ const App = {
         } }, '📥 ' + t('pasteBackup'))),
       h('p', { class: 'muted small' }, t('backupHint')));
 
-    section(t('usage'), (() => { const b = h('button', { class: 'btn' }, ic('speed'), ' ' + t('usageOpen')); b.addEventListener('click', () => Usage.open());
+    section(t('usage'), (() => { const b = h('button', { class: 'btn', html: ic('history') }, h('span', {}, t('usageOpen'))); b.addEventListener('click', () => Usage.open());
       const tday = h('b', { class: 'u-n' }, Usage.fmt(Usage.sum(1).total)), tmon = h('b', { class: 'u-n' }, Usage.fmt(Usage.sum('month').total));
-      return h('div', { class: 'set-row' }, h('span', {}, t('uToday') + ': ', tday, ' · ' + t('uMonth') + ': ', tmon, h('small', { class: 'muted block' }, t('usageHint'))), b); })());
+      return h('div', { class: 'set-row u-row' }, h('span', {}, t('uToday') + ': ', tday, ' · ' + t('uMonth') + ': ', tmon, h('small', { class: 'muted block' }, t('usageHint'))), b); })());
     section(t('about'), h('div', { class: 'about' }, h('img', { class: 'logo-hero small', src: 'icons/icon-512.png', alt: 'DOOM IPTV' }),
       h('p', { class: 'about-name' }, t('designedBy') + ': ', h('b', {}, LANG === 'ar' ? 'أسامة حسن دسوقي' : 'OSAMA HASAN DESOUKY')),
       h('p', { class: 'about-ver' }, t('version') + ' ', h('bdi', {}, window.DOOM_VERSION || 'dev'))));

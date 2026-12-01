@@ -781,3 +781,4 @@ body.tv .player .p-seekrow { font-size: 20px; }
 .u-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .u-tab b, .u-total b, .u-sh b, .set-sec b.u-n { direction: ltr; unicode-bidi: isolate; }
 .u-chart { direction: ltr; }
+.u-row > span { flex: 1; min-width: 0; } .u-row > .btn { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; }
