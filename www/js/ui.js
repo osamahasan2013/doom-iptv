@@ -1433,7 +1433,6 @@ const App = {
   /* UI size. A TV WebView reports a small CSS screen (e.g. 960x540 for 1080p), which made everything look zoomed in.
      On TV the page is laid out on a wider virtual screen and scaled down to fit; elsewhere CSS zoom is used. */
   applyScale() {
-    if (window.DOOM_SPLASH_HOLD) { if (!this._scaleWait) { this._scaleWait = true; window.addEventListener('doom-splash-free', () => { this._scaleWait = false; this.applyScale(); }, { once: true }); } return; }   // see the intro in index.html
     const size = Settings.get('uiSize') || 'm', html = document.documentElement, meta = $('meta[name=viewport]'), b = document.body;
     html.style.zoom = ''; b.classList.remove('zoomfix'); b.style.removeProperty('--z');
     const zoom = z => { if (Math.abs(z - 1) < .02) return; html.style.zoom = z; b.style.setProperty('--z', z); b.classList.add('zoomfix'); };

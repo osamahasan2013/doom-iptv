@@ -19,7 +19,7 @@ html { background: #0e0c0e; }   /* same dark as the launch screen, so nothing fl
 #splash.out { opacity: 0; pointer-events: none; }
 #splash .sp-wrap { position: relative; z-index: 3; display: flex; flex-direction: column; align-items: center; margin-bottom: 24vh; }
 #splash .sp-glow { position: absolute; top: 2vmin; width: 46vmin; height: 46vmin; border-radius: 50%; background: radial-gradient(circle, rgba(255,110,20,.55), rgba(255,60,0,.18) 45%, transparent 70%); opacity: 0; animation: spGlow 1.6s ease-out .15s forwards, spPulse 1.4s ease-in-out 1.75s infinite alternate; }
-#splash img { position: relative; width: 40vmin; height: 40vmin; max-width: 300px; max-height: 300px; object-fit: cover; opacity: 0; transform: translateY(4vmin) scale(.72); animation: spLogo .9s cubic-bezier(.2,.9,.25,1.15) .1s forwards; }
+#splash .sp-wrap img { position: relative; width: 40vmin; height: 40vmin; max-width: 300px; max-height: 300px; object-fit: cover; opacity: 0; transform: translateY(4vmin) scale(.72); animation: spLogo .9s cubic-bezier(.2,.9,.25,1.15) .1s forwards; }
 #splash .sp-name { margin-top: 1.5vmin; font: 800 clamp(16px, 3.4vmin, 28px)/1 system-ui, sans-serif; color: #ffd9b0; letter-spacing: .32em; text-indent: .32em; opacity: 0; transform: translateY(12px) scale(.94); animation: spName .9s ease-out .55s forwards; text-shadow: 0 0 18px rgba(255,120,30,.6); }
 #splash .sp-line { margin-top: 2.4vmin; width: 26vmin; max-width: 200px; height: 3px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; opacity: 0; animation: spFade .3s ease .8s forwards; }
 #splash .sp-line i { display: block; width: 40%; height: 100%; border-radius: 3px; background: linear-gradient(90deg, transparent, #ff4d00, #ffb347, transparent); animation: spSweep 1.1s ease-in-out .8s infinite; }
@@ -52,7 +52,7 @@ html { background: #0e0c0e; }   /* same dark as the launch screen, so nothing fl
 </style>
 </head>
 <body>
-<div id="splash" aria-hidden="true"><img class="sp-flame sp-still" src="intro/fire.webp" alt=""><video class="sp-flame sp-vid" muted loop playsinline preload="auto" disablepictureinpicture tabindex="-1"></video><div class="sp-sparks"></div><div class="sp-heat"></div><div class="sp-wrap"><div class="sp-glow"></div>
+<div id="splash" aria-hidden="true"><img class="sp-flame sp-still" src="intro/fire.webp" alt=""><img class="sp-flame sp-anim" alt="" decoding="async"><div class="sp-sparks"></div><div class="sp-heat"></div><div class="sp-wrap"><div class="sp-glow"></div>
 <span class="sp-em" style="left:38%;--dx:-3vmin;animation-delay:.6s"></span><span class="sp-em" style="left:52%;--dx:2vmin;animation-delay:.9s"></span><span class="sp-em" style="left:61%;--dx:5vmin;animation-delay:1.3s"></span><span class="sp-em" style="left:45%;--dx:-1vmin;animation-delay:1.6s"></span><span class="sp-em" style="left:57%;--dx:-4vmin;animation-delay:2s"></span>
 <img src="icons/intro-logo.webp" alt="" decoding="sync"><div class="sp-name">DOOM IPTV</div><div class="sp-line"><i></i></div></div></div>
 <script>
@@ -66,21 +66,17 @@ html { background: #0e0c0e; }   /* same dark as the launch screen, so nothing fl
   // ---- the flames: a still picture at once, the moving video as soon as it really plays.
   // The video is read whole into memory first: the Android app's own file server answers the video's
   // partial (seek) requests from the start of the file, so it never got going there. ----
-  var fv = el.querySelector('.sp-vid'), fs = el.querySelector('.sp-still');
+  // The moving flames are an animated picture (WebP, 30 frames a second), not a <video>. Android's WebView draws a
+  // <video> in a separate layer that it sizes and places by itself, and on phones and TVs that layer came out
+  // wrong (narrower than the screen, or a small box in a corner). A picture is drawn like everything else, and
+  // the browser runs its animation off the page's main thread, so it stays smooth while the app loads.
+  var fv = el.querySelector('.sp-anim'), fs = el.querySelector('.sp-still');
   if (still) { fv.remove(); fs.classList.add('on'); }
   else {
-    // Android TV draws a playing <video> in a layer of its own. When the app switches the page to its wide TV
-    // layout (UI.applyScale) while the video plays, that layer stays where it was: a small box in the corner.
-    // So the app waits with the switch until the flames are gone (window.DOOM_SPLASH_HOLD / 'doom-splash-free').
-    window.DOOM_SPLASH_HOLD = true;
     requestAnimationFrame(function () { fs.classList.add('on'); });
     var shown = false, show = function () { if (!shown && !dying) { shown = true; fv.classList.add('on'); setTimeout(function () { fs.classList.add('under'); }, 400); } };
-    fv.addEventListener('playing', show);
-    var go = function (src) { fv.src = src; try { var pp = fv.play(); if (pp && pp.catch) pp.catch(function () {}); } catch (e) {} };
-    try {
-      fetch('intro/fire.mp4').then(function (r) { if (!r.ok) throw 0; return r.blob(); })
-        .then(function (b) { if (!dying) go(URL.createObjectURL(b)); }).catch(function () { if (!dying) go('intro/fire.mp4'); });
-    } catch (e) { go('intro/fire.mp4'); }
+    fv.onload = function () { if (fv.decode) fv.decode().then(show, show); else show(); };
+    fv.src = 'intro/fire-anim.webp';
   }
   // ---- sparks: small glowing embers thrown up from the fire (CSS animations: no work for the page itself) ----
   var sk = el.querySelector('.sp-sparks');
@@ -93,11 +89,8 @@ html { background: #0e0c0e; }   /* same dark as the launch screen, so nothing fl
   var gone = false; function hide() {
     if (gone) return; gone = true; dying = true; if (fv && fv.isConnected) fv.classList.add('down'); if (fs) { fs.classList.remove('under'); fs.classList.add('down'); } sk.classList.add('down');                      // the fire sinks down, then the screen opens
     setTimeout(function () {
-      try { fv.pause(); if (fv.src && fv.src.indexOf('blob:') === 0) URL.revokeObjectURL(fv.src); fv.removeAttribute('src'); fv.load(); fv.remove(); } catch (e) {}
-      var held = window.DOOM_SPLASH_HOLD; window.DOOM_SPLASH_HOLD = false;
-      if (held) try { window.dispatchEvent(new Event('doom-splash-free')); } catch (e) {}
-      // give the app's new layout a moment (its zoom fallback waits 350 ms) while the screen is still covered
-      setTimeout(function () { el.classList.add('out'); setTimeout(function () { run = false; el.remove(); }, 480); }, held ? 420 : 0);
+      try { fv.removeAttribute('src'); fv.remove(); } catch (e) {}
+      el.classList.add('out'); setTimeout(function () { run = false; el.remove(); }, 480);
     }, 650);
   }
   function later() { setTimeout(hide, Math.max(0, 2800 - (Date.now() - t0))); }
