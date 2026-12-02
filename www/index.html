@@ -52,7 +52,7 @@ html { background: #0e0c0e; }   /* same dark as the launch screen, so nothing fl
 </style>
 </head>
 <body>
-<div id="splash" aria-hidden="true"><img class="sp-flame sp-still" src="intro/fire.webp" alt=""><img class="sp-flame sp-anim" alt="" decoding="async"><div class="sp-sparks"></div><div class="sp-heat"></div><div class="sp-wrap"><div class="sp-glow"></div>
+<div id="splash" aria-hidden="true"><img class="sp-flame sp-still" src="intro/fire.webp" alt=""><video class="sp-flame sp-vid" muted loop playsinline preload="auto" disablepictureinpicture tabindex="-1"></video><div class="sp-sparks"></div><div class="sp-heat"></div><div class="sp-wrap"><div class="sp-glow"></div>
 <span class="sp-em" style="left:38%;--dx:-3vmin;animation-delay:.6s"></span><span class="sp-em" style="left:52%;--dx:2vmin;animation-delay:.9s"></span><span class="sp-em" style="left:61%;--dx:5vmin;animation-delay:1.3s"></span><span class="sp-em" style="left:45%;--dx:-1vmin;animation-delay:1.6s"></span><span class="sp-em" style="left:57%;--dx:-4vmin;animation-delay:2s"></span>
 <img src="icons/intro-logo.webp" alt="" decoding="sync"><div class="sp-name">DOOM IPTV</div><div class="sp-line"><i></i></div></div></div>
 <script>
@@ -66,17 +66,17 @@ html { background: #0e0c0e; }   /* same dark as the launch screen, so nothing fl
   // ---- the flames: a still picture at once, the moving video as soon as it really plays.
   // The video is read whole into memory first: the Android app's own file server answers the video's
   // partial (seek) requests from the start of the file, so it never got going there. ----
-  // The moving flames are an animated picture (WebP, 30 frames a second), not a <video>. Android's WebView draws a
-  // <video> in a separate layer that it sizes and places by itself, and on phones and TVs that layer came out
-  // wrong (narrower than the screen, or a small box in a corner). A picture is drawn like everything else, and
-  // the browser runs its animation off the page's main thread, so it stays smooth while the app loads.
-  var fv = el.querySelector('.sp-anim'), fs = el.querySelector('.sp-still');
+  var fv = el.querySelector('.sp-vid'), fs = el.querySelector('.sp-still');
   if (still) { fv.remove(); fs.classList.add('on'); }
   else {
     requestAnimationFrame(function () { fs.classList.add('on'); });
     var shown = false, show = function () { if (!shown && !dying) { shown = true; fv.classList.add('on'); setTimeout(function () { fs.classList.add('under'); }, 400); } };
-    fv.onload = function () { if (fv.decode) fv.decode().then(show, show); else show(); };
-    fv.src = 'intro/fire-anim.webp';
+    fv.addEventListener('playing', show);
+    var go = function (src) { fv.src = src; try { var pp = fv.play(); if (pp && pp.catch) pp.catch(function () {}); } catch (e) {} };
+    try {
+      fetch('intro/fire.mp4').then(function (r) { if (!r.ok) throw 0; return r.blob(); })
+        .then(function (b) { if (!dying) go(URL.createObjectURL(b)); }).catch(function () { if (!dying) go('intro/fire.mp4'); });
+    } catch (e) { go('intro/fire.mp4'); }
   }
   // ---- sparks: small glowing embers thrown up from the fire (CSS animations: no work for the page itself) ----
   var sk = el.querySelector('.sp-sparks');
@@ -89,7 +89,7 @@ html { background: #0e0c0e; }   /* same dark as the launch screen, so nothing fl
   var gone = false; function hide() {
     if (gone) return; gone = true; dying = true; if (fv && fv.isConnected) fv.classList.add('down'); if (fs) { fs.classList.remove('under'); fs.classList.add('down'); } sk.classList.add('down');                      // the fire sinks down, then the screen opens
     setTimeout(function () {
-      try { fv.removeAttribute('src'); fv.remove(); } catch (e) {}
+      try { fv.pause(); if (fv.src && fv.src.indexOf('blob:') === 0) URL.revokeObjectURL(fv.src); fv.removeAttribute('src'); fv.load(); fv.remove(); } catch (e) {}
       el.classList.add('out'); setTimeout(function () { run = false; el.remove(); }, 480);
     }, 650);
   }
