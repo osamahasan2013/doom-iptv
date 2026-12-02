@@ -27,7 +27,8 @@ const rawFetch = (...a) => (window.CapacitorWebFetch || fetch)(...a);
 /* ---------------- downloads ---------------- */
 const Downloads = {
   list: LS.get('downloads', []), ctrls: new Map(), waits: new Map(), running: false, listeners: new Set(),
-  save() { LS.set('downloads', this.list.map(d => Object.assign({}, d, { status: d.status === 'running' ? 'paused' : d.status }))); this.emit(); },
+  // a download that was running when the app closed carries on by itself next time (it resumes from the saved part)
+  save() { LS.set('downloads', this.list.map(d => Object.assign({}, d, { status: d.status === 'running' || d.status === 'waiting' ? 'queued' : d.status }))); this.emit(); },
   emit: debounce(function () { Downloads.listeners.forEach(f => { try { f(); } catch {} }); }, 150),
   find(item) { return this.list.find(d => d.key === keyOf(item)); },
   isDone(item) { const d = this.find(item); return !!(d && d.status === 'done'); },
@@ -35,24 +36,48 @@ const Downloads = {
     if (this.find(item)) { UI.toast(t('downloads') + ': ' + item.name); return; }
     const d = { id: uid(), key: keyOf(item), pl: item.pl, status: 'queued', bytes: 0, total: 0, ts: Date.now(), ext: item.ext || 'mp4',
       item: { type: item.type, id: item.id, pl: item.pl, name: item.name, img: item.img || extra.seriesImg || '', ext: item.ext, url: item.url, seriesId: item.seriesId, season: item.season, episode: item.episode, seriesName: item.seriesName || extra.seriesName } };
-    this.list.unshift(d); this.save(); UI.toast(t('dlQueued') + ': ' + (d.item.seriesName ? d.item.seriesName + ' ' + t('sShort') + d.item.season + t('epShort') + d.item.episode : d.item.name));
+    const busy = this.list.some(x => x.status === 'running' || x.status === 'queued' || x.status === 'waiting');
+    this.list.push(d); this.save();   // in the order they were asked for
+    UI.toast((busy ? t('dlAddedQueue') : t('dlStarted')) + ': ' + (d.item.seriesName ? d.item.seriesName + ' ' + t('sShort') + d.item.season + t('epShort') + d.item.episode : d.item.name));
     try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
     this.pump();
   },
+  /* One download at a time, in order. A single loop (this.running) so two quick taps can never start two
+     downloads at once (a 1-connection subscription then refused one of them, at random).
+     It only waits while THIS app already uses all of the subscription's connections (a playing video, a
+     recording): the server's own count of open connections is not used — after a pause, a delete or a restart
+     it still counts the closed connection for a while, and downloads used to sit "queued" because of that.
+     If the server really refuses (another device), the downloader asks again for about a minute. */
   async pump() {
-    if (this.running) return;
-    const next = this.list.find(d => d.status === 'queued'); if (!next) return;
-    const prov = Playlists.provider(next.pl);
-    if (prov && !(prov instanceof DemoProvider) && !(prov instanceof M3UProvider)) {
-      const c = await Conn.canOpenExtra(next.pl);
-      if (!c.ok) { setTimeout(() => this.pump(), 30000); return; } // wait until a connection is free
-    }
-    this.running = true;
-    try { await this.run(next); } catch (e) { console.warn('download', e); if (next.status === 'running') { next.status = 'error'; next.err = String(e.message || e); } }
-    this.running = false; Conn.close('dl:' + next.id); this.save(); this.pump();
+    if (this.running) return; this.running = true;
+    try {
+      for (let next; (next = this.list.find(d => d.status === 'queued' || d.status === 'waiting'));) {
+        if (!(await this.connFree(next))) {
+          if (next.status === 'queued') { next.status = 'waiting'; this.emit(); }
+          clearTimeout(this._wT); this._wT = setTimeout(() => this.pump(), 5000); return;
+        }
+        if (!this.list.includes(next) || (next.status !== 'queued' && next.status !== 'waiting')) continue;   // paused / deleted meanwhile
+        try { await this.run(next); }
+        catch (e) { console.warn('download', e); if (next.status === 'running') { next.status = 'error'; next.err = this.errText(e); } }
+        Conn.close('dl:' + next.id); this.save();
+      }
+    } finally { this.running = false; }
+  },
+  async connFree(d) {
+    const prov = Playlists.provider(d.pl);
+    if (!prov || prov instanceof DemoProvider || prov instanceof M3UProvider) return true;
+    let max = (Accounts.get(d.pl) || {}).max;
+    if (!max) { try { const a = await prov.account(); Accounts.set(d.pl, a); max = a.max; } catch {} }
+    return Conn.count(d.pl) + 1 <= (max || 1);
+  },
+  errText(e) {
+    const m = String((e && e.message) || e || '');
+    if (/HTTP (401|403|429|458|509|503)|^HTTP -1/.test(m)) return t('dlConnBusy');
+    if (/HTTP 404/.test(m)) return t('dlGone');
+    return m;
   },
   async run(d) {
-    d.status = 'running'; this.emit();
+    d.status = 'running'; d.err = null; this.emit();
     const prov = Playlists.provider(d.pl);
     if (!prov) throw new Error('subscription removed');
     const url = prov.streamUrl(d.item);
@@ -112,7 +137,7 @@ const Downloads = {
     } finally { this.ctrls.delete(d.id); }
   },
   stopNative(d) { const dl = nativeDL(); if (dl) Promise.resolve(dl.stop({ id: dlFile(d) })).catch(() => {}); const w = this.waits.get(d.id); w && w(); },
-  pause(d) { if (d.status === 'running') { d.status = 'paused'; const c = this.ctrls.get(d.id); c && c.abort(); this.stopNative(d); } else if (d.status === 'queued') d.status = 'paused'; this.save(); },
+  pause(d) { if (d.status === 'running') { d.status = 'paused'; const c = this.ctrls.get(d.id); c && c.abort(); this.stopNative(d); } else if (d.status === 'queued' || d.status === 'waiting') d.status = 'paused'; this.save(); },
   resume(d) { d.status = 'queued'; d.err = null; this.save(); this.pump(); },
   async remove(d) {
     if (d.status === 'running') { d.status = 'paused'; const c = this.ctrls.get(d.id); c && c.abort(); this.stopNative(d); }
@@ -133,8 +158,19 @@ const Downloads = {
     const url = URL.createObjectURL(blob);
     Player.open(it, null, { url, mime: d.ext === 'ts' ? 'ts' : '' });
   },
+  canSave(d) { return !d.nativePath; },   // iOS keeps files inside the app (no Downloads folder to copy to)
   async saveToDevice(d) {
     if (d.demoUrl) return UI.toast(t('demoNote'));
+    const dl = nativeDL();
+    if (dl && d.nativeFile) {   // Android: copy into the device's Downloads folder (Download/DOOM IPTV)
+      if (d._saving) return; d._saving = true;
+      const name = (d.item.seriesName ? d.item.seriesName + ' S' + String(d.item.season).padStart(2, '0') + 'E' + String(d.item.episode).padStart(2, '0') : d.item.name).replace(/[\\/:*?"<>|]+/g, '_').trim() + '.' + d.ext;
+      UI.toast(t('dlSaving'));
+      try { const r = await dl.export({ id: dlFile(d), name, mime: MIME[d.ext] || 'video/mp4' }); UI.toast(t('dlSavedTo') + ' ' + ((r && r.where) || 'Download/DOOM IPTV')); }
+      catch (e) { UI.toast(t('dlError') + ': ' + ((e && e.message) || e)); }
+      finally { d._saving = false; }
+      return;
+    }
     const blob = await blobFromChunks(d.id, MIME[d.ext] || 'video/mp4');
     const a = h('a', { href: URL.createObjectURL(blob), download: (d.item.seriesName ? d.item.seriesName + ' S' + d.item.season + 'E' + d.item.episode : d.item.name).replace(/[\\/:*?"<>|]+/g, '_') + '.' + d.ext });
     document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);

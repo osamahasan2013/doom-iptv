@@ -367,6 +367,7 @@ const App = {
     this.renderShell();
     this.section = Settings.get('lastSection') || 'movies'; if (!['movies', 'series', 'live'].includes(this.section)) this.section = 'movies';
     FocusRing.el || FocusRing.init(); OkHold.init(); Usage.start();
+    setTimeout(() => Downloads.pump(), 1500);   // downloads left running when the app was closed carry on
     Clock.detect().catch(() => {});
     await this.loadCatalog();
     if (window.TvHome && TvHome.enabled()) TvHome.open();
@@ -1205,11 +1206,11 @@ const App = {
   dlRowState(row, d) {
     const pct = d.total ? d.bytes / d.total * 100 : 0;
     $('.bar i', row).style.width = (d.status === 'done' ? 100 : pct) + '%';
-    const st = { queued: t('dlQueued'), running: t('dlRunning'), paused: t('dlPaused'), done: t('dlDone'), error: t('dlError') }[d.status] || d.status;
+    const st = { queued: t('dlQueued'), waiting: t('dlWaiting'), running: t('dlRunning'), paused: t('dlPaused'), done: t('dlDone'), error: t('dlError') }[d.status] || d.status;
     $('.dl-st', row).textContent = `${st} · ${fmtBytes(d.bytes)}${d.total ? ' / ' + fmtBytes(d.total) + ' (' + pct.toFixed(0) + '%)' : ''}${d.err ? ' · ' + d.err : ''}`;
     const acts = $('.dl-acts', row); const key = d.status; if (acts.dataset.k === key) return; acts.dataset.k = key; acts.innerHTML = '';
-    if (d.status === 'done') acts.append(h('button', { class: 'btn sm primary', onclick: () => Downloads.play(d) }, h('span', { html: ic('play') }), t('playOffline')), h('button', { class: 'icon-btn', title: t('saveFile'), html: ic('save'), onclick: () => Downloads.saveToDevice(d) }));
-    if (d.status === 'running' || d.status === 'queued') acts.appendChild(h('button', { class: 'icon-btn', title: t('pause'), html: ic('pause'), onclick: () => Downloads.pause(d) }));
+    if (d.status === 'done') acts.append(h('button', { class: 'btn sm primary', onclick: () => Downloads.play(d) }, h('span', { html: ic('play') }), t('playOffline')), Downloads.canSave(d) ? h('button', { class: 'icon-btn', title: t('saveFile'), html: ic('save'), onclick: () => Downloads.saveToDevice(d) }) : '');
+    if (d.status === 'running' || d.status === 'queued' || d.status === 'waiting') acts.appendChild(h('button', { class: 'icon-btn', title: t('pause'), html: ic('pause'), onclick: () => Downloads.pause(d) }));
     if (d.status === 'paused' || d.status === 'error') acts.appendChild(h('button', { class: 'icon-btn', title: t('resumeDl'), html: ic('download'), onclick: () => Downloads.resume(d) }));
     acts.appendChild(h('button', { class: 'icon-btn', title: t('delete'), html: ic('trash'), onclick: async () => { if (await UI.confirm(t('delete'), t('confirmDelete'))) { await Downloads.remove(d); this.renderDownloads(); } } }));
   },

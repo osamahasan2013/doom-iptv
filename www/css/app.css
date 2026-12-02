@@ -782,3 +782,12 @@ body.tv .player .p-seekrow { font-size: 20px; }
 .u-tab b, .u-total b, .u-sh b, .set-sec b.u-n { direction: ltr; unicode-bidi: isolate; }
 .u-chart { direction: ltr; }
 .u-row > span { flex: 1; min-width: 0; } .u-row > .btn { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; }
+/* downloads / recordings on a narrow (portrait phone) screen: the buttons go on their own line under the name,
+   so the name keeps the full width instead of being squeezed into one word per line */
+@media (max-width: 620px) {
+  .dl-row { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; row-gap: 10px; }
+  .dl-row .dl-acts { grid-column: 1 / -1; justify-content: flex-start; }
+  .dl-row .dl-acts .btn { flex: 1; justify-content: center; }
+  .dl-thumb { width: 54px; } .dl-thumb.wide { width: 84px; }
+}
+.dl-txt .ep-t { overflow-wrap: anywhere; line-height: 1.3; }

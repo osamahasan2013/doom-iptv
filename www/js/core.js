@@ -78,7 +78,7 @@ const I18N = {
     speed: 'Speed', aspect: 'Aspect', brightness: 'Brightness', volume: 'Volume', audio: 'Audio', subtitles: 'Subtitles', off: 'Off', loadSub: 'Load subtitle file…',
     fit: 'Fit', fill: 'Fill / Zoom', stretch: 'Stretch', original: 'Original', sleep: 'Sleep timer', minutes: 'min', nextEp: 'Next episode', channels: 'Channels',
     nowPlaying: 'Now', next: 'Next', noEpg: 'No guide data', catchup: 'Catch-up', pip: 'Picture in picture', fullscreen: 'Full screen', info: 'Info',
-    dlQueued: 'Queued', dlRunning: 'Downloading', dlPaused: 'Paused', dlDone: 'Ready offline', dlError: 'Failed', pause: 'Pause', resumeDl: 'Resume', playOffline: 'Play offline',
+    dlQueued: 'Queued', dlStarted: 'Download started', dlAddedQueue: 'Added to the download queue', dlWaiting: 'Waiting for a free connection (a video is playing)', dlConnBusy: 'The server refused: the subscription\'s connections are busy. Try again in a minute', dlGone: 'The file is no longer on the server', dlSaving: 'Saving to the device\'s Downloads…', dlSavedTo: 'Saved in', dlRunning: 'Downloading', dlPaused: 'Paused', dlDone: 'Ready offline', dlError: 'Failed', pause: 'Pause', resumeDl: 'Resume', playOffline: 'Play offline',
     storageUsed: 'Storage used', saveFile: 'Save file', schedule: 'Schedule recording', start: 'Start', duration: 'Duration (minutes)', scheduled: 'Scheduled', recording: 'Recording',
     channel: 'Channel', mvHint: 'Tap a tile to pick a channel. Tiles available follow your subscription connection limit.', addChannel: 'Add channel', pickChannel: 'Pick a channel',
     connLimit: 'Your subscription allows {n} simultaneous connection(s). Close another stream first.', connLimitTitle: 'Connection limit reached',
@@ -113,7 +113,7 @@ const I18N = {
     speed: 'السرعة', aspect: 'الأبعاد', brightness: 'الإضاءة', volume: 'الصوت', audio: 'الصوت', subtitles: 'الترجمة', off: 'إيقاف', loadSub: 'تحميل ملف ترجمة…',
     fit: 'ملائمة', fill: 'ملء / تكبير', stretch: 'تمديد', original: 'الأصلي', sleep: 'مؤقت النوم', minutes: 'د', nextEp: 'الحلقة التالية', channels: 'القنوات',
     nowPlaying: 'الآن', next: 'التالي', noEpg: 'لا يوجد دليل برامج', catchup: 'إعادة البث', pip: 'صورة داخل صورة', fullscreen: 'ملء الشاشة', info: 'معلومات',
-    dlQueued: 'في الانتظار', dlRunning: 'جارِ التنزيل', dlPaused: 'متوقف مؤقتاً', dlDone: 'جاهز بدون إنترنت', dlError: 'فشل', pause: 'إيقاف مؤقت', resumeDl: 'استئناف', playOffline: 'تشغيل بدون إنترنت',
+    dlQueued: 'في الانتظار', dlStarted: 'بدأ التحميل', dlAddedQueue: 'اتضاف لقائمة التحميل', dlWaiting: 'في انتظار اتصال متاح (فيه فيديو شغال)', dlConnBusy: 'السيرفر رفض: اتصالات الاشتراك مشغولة. جرّب تاني بعد دقيقة', dlGone: 'الملف مبقاش موجود على السيرفر', dlSaving: 'جارِ الحفظ في مجلد التنزيلات…', dlSavedTo: 'اتحفظ في', dlRunning: 'جارِ التنزيل', dlPaused: 'متوقف مؤقتاً', dlDone: 'جاهز بدون إنترنت', dlError: 'فشل', pause: 'إيقاف مؤقت', resumeDl: 'استئناف', playOffline: 'تشغيل بدون إنترنت',
     storageUsed: 'المساحة المستخدمة', saveFile: 'حفظ الملف', schedule: 'جدولة تسجيل', start: 'البداية', duration: 'المدة (دقائق)', scheduled: 'مجدول', recording: 'جارِ التسجيل',
     channel: 'القناة', mvHint: 'اضغط على أي مربع لاختيار قناة. عدد المربعات حسب عدد الاتصالات المسموح بها في اشتراكك.', addChannel: 'إضافة قناة', pickChannel: 'اختر قناة',
     connLimit: 'اشتراكك يسمح بـ {n} اتصال في نفس الوقت. أغلق بثاً آخر أولاً.', connLimitTitle: 'تم الوصول لحد الاتصالات',
@@ -687,7 +687,7 @@ const Parental = {
 const Conn = {
   streams: new Map(), // id -> {kind, pl}
   open(id, kind, pl) { this.streams.set(id, { kind, pl }); },
-  close(id) { this.streams.delete(id); },
+  close(id) { this.streams.delete(id); if (!String(id).startsWith('dl:') && typeof Downloads !== 'undefined' && Downloads.list.some(d => d.status === 'waiting')) setTimeout(() => Downloads.pump(), 400); },
   count(pl) { let n = 0; for (const [, v] of this.streams) if (v.pl === pl) n++; return n; },
   /* true if one more concurrent stream on subscription `pl` stays within its allowed connections */
   async canOpenExtra(pl) {

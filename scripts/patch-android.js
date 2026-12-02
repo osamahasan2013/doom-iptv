@@ -10,6 +10,7 @@ if (!x.includes('usesCleartextTraffic')) x = x.replace('<application', '<applica
 if (!x.includes('LEANBACK_LAUNCHER')) x = x.replace('<category android:name="android.intent.category.LAUNCHER" />', '<category android:name="android.intent.category.LAUNCHER" />\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />');
 x = x.replace(/android:screenOrientation="[^"]*"/g, '');
 // start on boot (optional, switched on in the app's settings)
+if (!x.includes('WRITE_EXTERNAL_STORAGE')) x = x.replace('<application', '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n    <application');   // saving a download into Downloads on Android 9 and older
 if (!x.includes('RECEIVE_BOOT_COMPLETED')) x = x.replace('<application', '<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <application');
 if (!x.includes('BootStart$Receiver')) x = x.replace('</application>', `    <receiver android:name=".BootStart$Receiver" android:enabled="true" android:exported="true">
             <intent-filter>

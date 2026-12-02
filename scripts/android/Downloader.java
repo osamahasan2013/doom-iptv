@@ -4,7 +4,21 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+
+import android.Manifest;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 
 import java.io.File;
 import java.io.IOException;
@@ -29,8 +43,9 @@ import java.util.Map;
  * stop({ id })            → pause (the part already saved stays)
  * remove({ id })          → stop and delete the file
  * file({ id })            → { path, bytes } of a finished or partial file
+ * export({ id, name, mime }) → copies a finished file into the device's Downloads folder (Download/DOOM IPTV) → { where }
  */
-@CapacitorPlugin(name = "Downloader")
+@CapacitorPlugin(name = "Downloader", permissions = { @Permission(alias = "storage", strings = { Manifest.permission.WRITE_EXTERNAL_STORAGE }) })
 public class Downloader extends Plugin {
     private static class Job { volatile boolean stop; HttpURLConnection up; Thread t; }
     private final Map<String, Job> jobs = new HashMap<>();
@@ -74,8 +89,8 @@ public class Downloader extends Plugin {
                     try { code = up.getResponseCode(); } catch (IOException e) { code = -1; }
                     String loc = up.getHeaderField("Location");
                     if (code >= 300 && code < 400 && loc != null) { target = new URL(new URL(target), loc).toString(); up.disconnect(); continue; }
-                    if (tries < 6 && (code == -1 || code == 401 || code == 403 || code == 429 || code == 458 || code == 502 || code == 503 || code == 509)) {
-                        up.disconnect(); tries++; Thread.sleep(700L * tries); target = url; hop = -1; continue;
+                    if (tries < 12 && (code == -1 || code == 401 || code == 403 || code == 429 || code == 458 || code == 502 || code == 503 || code == 509)) {
+                        up.disconnect(); tries++; for (long w = Math.min(1500L * tries, 8000L); w > 0 && !job.stop; w -= 250) Thread.sleep(250); target = url; hop = -1; continue;
                     }
                     break;
                 }
@@ -137,6 +152,57 @@ public class Downloader extends Plugin {
         File f = fileOf(call.getString("id", "x"));
         JSObject o = new JSObject(); o.put("path", f.getAbsolutePath()); o.put("bytes", f.exists() ? f.length() : 0); o.put("exists", f.exists());
         call.resolve(o);
+    }
+
+    @PluginMethod
+    public void export(PluginCall call) {
+        // Android 9 and older need the storage permission to write into Downloads; 10 and newer do not
+        if (Build.VERSION.SDK_INT < 29 && getPermissionState("storage") != PermissionState.GRANTED) { requestPermissionForAlias("storage", call, "storageDone"); return; }
+        doExport(call);
+    }
+
+    @PermissionCallback
+    private void storageDone(PluginCall call) {
+        if (getPermissionState("storage") == PermissionState.GRANTED) doExport(call); else call.reject("storage permission denied");
+    }
+
+    private void doExport(final PluginCall call) {
+        final File src = fileOf(call.getString("id", "x"));
+        final String name = call.getString("name", src.getName()), mime = call.getString("mime", "video/mp4");
+        if (!src.isFile()) { call.reject("file not found"); return; }
+        new Thread(() -> {
+            try {
+                String where;
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentResolver cr = getContext().getContentResolver();
+                    ContentValues cv = new ContentValues();
+                    cv.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                    cv.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                    cv.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/DOOM IPTV");
+                    cv.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                    Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                    if (uri == null) throw new IOException("cannot create the file in Downloads");
+                    try (OutputStream out = cr.openOutputStream(uri); InputStream in = new FileInputStream(src)) { copy(in, out); }
+                    catch (IOException e) { cr.delete(uri, null, null); throw e; }
+                    cv.clear(); cv.put(MediaStore.MediaColumns.IS_PENDING, 0); cr.update(uri, cv, null, null);
+                    where = Environment.DIRECTORY_DOWNLOADS + "/DOOM IPTV/" + name;
+                } else {
+                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "DOOM IPTV");
+                    if (!dir.exists() && !dir.mkdirs()) throw new IOException("cannot make " + dir);
+                    File dst = new File(dir, name);
+                    try (OutputStream out = new FileOutputStream(dst); InputStream in = new FileInputStream(src)) { copy(in, out); }
+                    catch (IOException e) { dst.delete(); throw e; }
+                    where = "Download/DOOM IPTV/" + name;
+                }
+                JSObject o = new JSObject(); o.put("where", where); call.resolve(o);
+            } catch (Exception e) { call.reject(e.getMessage() == null ? e.toString() : e.getMessage()); }
+        }, "doom-export").start();
+    }
+
+    private static void copy(InputStream in, OutputStream out) throws IOException {
+        byte[] buf = new byte[512 * 1024]; int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        out.flush();
     }
 
     @Override
