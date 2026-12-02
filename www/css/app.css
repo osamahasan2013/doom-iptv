@@ -807,3 +807,48 @@ body.tv .player .p-seekrow { font-size: 20px; }
 .sd-s[data-st="run"] .sd-dot { background: #60a5fa; animation: sdBlink .8s ease-in-out infinite alternate; }
 @keyframes sdBlink { to { opacity: .3; } }
 .sd-sum { font-weight: 700; color: #22c55e; } .sd-sum:empty { display: none; }
+
+/* ---------- search box: room to type, in every view ---------- */
+.search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+body.tv .search-in:focus, body.tv .th-sin:focus, .search-in:focus-visible, .th-sin:focus-visible { outline: none !important; }   /* the box itself shows the focus, not a second ring inside it */
+@media (min-width: 901px) {
+  .top-title { flex: 0 1 auto; min-width: 120px; }
+  .top-tools { flex: 1 1 auto; justify-content: flex-end; }
+  .top-tools .search { flex: 1 1 420px; width: auto; max-width: 640px; min-width: 280px; }
+}
+@media (min-width: 901px) and (max-width: 1250px) { .top-tools .search { min-width: 200px; } }
+@media (max-width: 900px) and (min-width: 601px) { .top-tools .search { min-width: 200px; } }
+/* portrait phone: the search gets a whole line of its own under the other buttons */
+@media (max-width: 600px) {
+  .top-tools { flex-wrap: wrap; row-gap: 8px; }
+  .top-tools .search { order: 20; flex: 1 1 100%; height: 44px; padding: 0 14px; }
+  .top-tools .search input { font-size: 16px; }
+  .top-tools .sub-pill { flex: 1 1 auto; min-width: 0; } .top-tools .sub-pill select { max-width: none; width: 100%; }
+}
+/* big-screen / cinema search page */
+.th-sbar { width: 100%; max-width: 900px; padding: 8px 20px; border-radius: 16px; }
+.th-sbar:focus-within { border-color: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.35); }
+
+/* ---------- big-screen & cinema on a phone: the side menu becomes a bar along the bottom ----------
+   (it used to be hidden on phones with nothing in its place: no search, no settings, no accounts there,
+   and the cinema view still kept the menu's empty space on the left) */
+@media (max-width: 760px) {
+  .th .th-rail, .th.cn .th-rail { display: flex; position: fixed; z-index: 8; inset: auto 0 0 0; width: auto; height: auto; flex-direction: row; justify-content: space-around; align-items: center; gap: 0;
+    padding: 6px 4px max(6px, env(safe-area-inset-bottom)); background: rgba(5,9,20,.96); border-top: 1px solid rgba(255,255,255,.08); box-shadow: 0 -8px 24px rgba(0,0,0,.45); }
+  .th .th-rail-mid, .th.cn .th-rail-mid { display: contents; }
+  .th .th-rail .th-rb.top, .th .th-rail .th-rb.r-cont, .th .th-rail .th-rb.r-mv { display: none !important; }   /* accounts are in settings, "continue" is a row on home */
+  .th .th-rb, .th.cn .th-rb, .th.cn .th-rail:focus-within .th-rb { width: 44px; height: 44px; padding: 0; justify-content: center; display: grid; place-items: center; transform: none !important; }
+  .th.cn .th-rail:focus-within { width: auto; background: rgba(5,9,20,.96); box-shadow: 0 -8px 24px rgba(0,0,0,.45); }
+  .th .th-rb .rl, .th.cn .th-rail:focus-within .th-rb .rl { display: none; }
+  .th.cn .th-rb.on, [dir=rtl] .th.cn .th-rb.on { box-shadow: inset 0 -3px 0 var(--accent); }
+  .th-main, .th.cn .th-main, .th.cn[data-mode=home] .th-main { padding: 0 14px calc(80px + env(safe-area-inset-bottom)); }
+  .th.cn .th-top { height: auto; }
+  .th.cn[data-mode=home] .th-main { overflow-y: auto; display: block; height: 100%; }
+  .th.cn[data-mode=home] .th-hero { height: auto; min-height: 0; }
+  .th.cn[data-mode=home] .th-rows { overflow: visible; }
+  .th.cn .th-title { font-size: 30px; }
+  .th.cn .th-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 16px 10px; }
+  .th.cn .th-card.cn-p, .th.cn .th-card.th-more { width: 120px; }
+  .th-clock b { font-size: 24px; }
+  .th-sin { font-size: 17px; }
+}

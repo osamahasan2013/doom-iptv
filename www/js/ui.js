@@ -662,7 +662,10 @@ const App = {
     if (this.section === 'speed' && sec !== 'speed') SpeedTest.stop();
     if (['movies', 'series', 'live'].includes(sec)) { if (sec !== this.section) this.cat = 'all'; Settings.set('lastSection', sec); }
     this.section = sec; document.body.classList.remove('side-open');
-    if (sec === 'free') { this.q = ''; const si = $('.search-in', this.el); if (si) si.value = ''; }
+    // going to any page ends the search: render() shows search results first whenever there is a query, so a
+    // query left in the box used to cover the page you went to (Downloads opened "behind" the results)
+    if (this.q) this.q = '';
+    { const si = $('.search-in', this.el); if (si && si.value) { si.value = ''; si.blur(); } }
     this.renderCats(); this.render(); this.content.scrollTop = 0;
   },
   browseSec() { return ['movies', 'series', 'live'].includes(this.section) ? this.section : (Settings.get('lastSection') || 'movies'); },

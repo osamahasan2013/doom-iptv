@@ -90,7 +90,7 @@ const TvHome = {
           rb(ic('series'), t('series'), () => this.go({ mode: 'sec', sec: 'series' }), 'r-series'),
           rb(HEART, t('favorites'), () => this.go({ mode: 'lists' }), 'heart r-lists'),
           rb(ic('history'), t('continue'), () => this.go({ mode: 'cont' }), 'r-cont'),
-          rb(ic('mv'), t('multiview'), () => this.leave('multiview'))),
+          rb(ic('mv'), t('multiview'), () => this.leave('multiview'), 'r-mv')),
         rb(ic('settings'), t('settings'), () => this.leave('settings'), 'bottom')),
       h('div', { class: 'th-main' },
         h('header', { class: 'th-top' },
