@@ -304,7 +304,7 @@ class XtreamProvider {
     if (!j || !j.user_info || +j.user_info.auth === 0) throw new Error('auth');
     const u = j.user_info;
     return { status: u.status, exp: u.exp_date ? +u.exp_date * 1000 : null, max: +u.max_connections || 1, active: +u.active_cons || 0,
-      created: u.created_at ? +u.created_at * 1000 : null, trial: u.is_trial === '1', formats: u.allowed_output_formats || [], tz: j.server_info && j.server_info.timezone };
+      created: u.created_at ? +u.created_at * 1000 : null, trial: u.is_trial === '1', formats: u.allowed_output_formats || [], tz: j.server_info && j.server_info.timezone, si: j.server_info || null };
   }
   async catalog() {
     const [vc, vs, sc, ss, lc, ls] = await Promise.all([
@@ -516,9 +516,16 @@ const Accounts = {
   get(id) { return this.map[id] || null; },
   set(id, info) { this.map[id] = Object.assign({ ts: Date.now() }, info); LS.set('accounts', this.map); },
   drop(id) { delete this.map[id]; LS.set('accounts', this.map); },
+  /* a busy server sometimes misses one check: try once more before showing "Failed", and keep why it failed */
   async refresh(id) {
-    try { const info = await Playlists.provider(id).account(); this.set(id, info); return info; }
-    catch (e) { this.set(id, Object.assign({}, this.get(id) || {}, { error: true })); throw e; }
+    const prov = Playlists.provider(id); let err;
+    for (let i = 0; i < 2; i++) {
+      try { const info = await prov.account(); this.set(id, info); return info; }
+      catch (e) { err = e; if (String(e && e.message) === 'auth') break; await new Promise(r => setTimeout(r, 2500)); }
+    }
+    const m = String((err && err.message) || err || ''), why = m === 'auth' ? 'auth' : /abort/i.test(m) || (err && err.name === 'AbortError') ? 'timeout' : /^HTTP (\d+)/.test(m) ? m : /JSON/.test(m) ? 'notxtream' : 'unreach';
+    this.set(id, Object.assign({}, this.get(id) || {}, { error: true, why, errTs: Date.now() }));
+    throw err;
   },
   async refreshAll() { await Promise.allSettled(Playlists.all().map(p => this.refresh(p.id))); },
   daysLeft(id) { const a = this.get(id); return a && a.exp ? Math.ceil((a.exp - Date.now()) / 86400000) : null; }
@@ -686,7 +693,7 @@ const Parental = {
 /* ---------------- connection accounting (respects each subscription's limit) ---------------- */
 const Conn = {
   streams: new Map(), // id -> {kind, pl}
-  open(id, kind, pl) { this.streams.set(id, { kind, pl }); },
+  open(id, kind, pl, label) { this.streams.set(id, { kind, pl, label: label || '' }); },
   close(id) { this.streams.delete(id); if (!String(id).startsWith('dl:') && typeof Downloads !== 'undefined' && Downloads.list.some(d => d.status === 'waiting')) setTimeout(() => Downloads.pump(), 400); },
   count(pl) { let n = 0; for (const [, v] of this.streams) if (v.pl === pl) n++; return n; },
   /* true if one more concurrent stream on subscription `pl` stays within its allowed connections */

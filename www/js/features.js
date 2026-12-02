@@ -81,7 +81,7 @@ const Downloads = {
     const prov = Playlists.provider(d.pl);
     if (!prov) throw new Error('subscription removed');
     const url = prov.streamUrl(d.item);
-    Conn.open('dl:' + d.id, 'download', d.pl);
+    Conn.open('dl:' + d.id, 'download', d.pl, d.item.seriesName ? d.item.seriesName + ' S' + d.item.season + 'E' + d.item.episode : d.item.name);
     if (url.startsWith('demo:')) { // simulated download for demo mode
       d.total = 50 * 1048576; d.demoUrl = url;
       while (d.bytes < d.total && d.status === 'running') { await sleep(120); d.bytes += 2.5 * 1048576; this.emit(); }
@@ -205,7 +205,7 @@ const Recorder = {
     r.status = 'recording'; r.started = Date.now(); r.minutes = minutes || r.minutes || 0; r.chunks = 0; this.save();
     UI.toast('● ' + t('recording') + ': ' + item.name);
     const url = prov instanceof XtreamProvider ? prov.streamUrl(item, { format: 'ts' }) : prov.streamUrl(item);
-    Conn.open('rec:' + r.id, 'record', item.pl);
+    Conn.open('rec:' + r.id, 'record', item.pl, item.name);
     const ctrl = new AbortController(); this.ctrls.set(r.id, ctrl);
     if (r.minutes) r.timer = setTimeout(() => this.stop(r), r.minutes * 60000);
     if (url.startsWith('demo:')) {

@@ -1392,7 +1392,7 @@ const App = {
       h('div', { class: 'sub-head' }, h('div', {}, h('b', {}, p.name || p.username), h('small', { class: 'muted' }, ' · ' + t(p.type))), inUse ? h('span', { class: 'chip sm accent' }, t('current')) : null),
       h('div', { class: 'sub-exp' }, h('div', { class: 'sub-days' }, d == null ? (a.exp === null && p.type !== 'xtream' ? t('unlimited') : '—') : d < 0 ? t('expired') : t('daysLeft', { n: d })), h('div', { class: 'bar' }, h('i', { style: { width: pct + '%' } }))),
       h('div', { class: 'sub-grid' },
-        h('div', {}, h('small', { class: 'muted' }, t('status')), h('div', {}, a.error ? '⚠ ' + t('dlError') : a.status || '—')),
+        h('div', {}, h('small', { class: 'muted' }, t('status')), h('div', {}, a.error ? '⚠ ' + t('dlError') : a.status || '—', a.error && a.why ? h('small', { class: 'muted block' }, t({ auth: 'sdAuth', timeout: 'sdTimeout', unreach: 'sdUnreach', notxtream: 'sdNotXtream' }[a.why] || 'sdHttp', { c: String(a.why).replace('HTTP ', '') })) : null)),
         h('div', {}, h('small', { class: 'muted' }, t('expires')), h('div', {}, expTxt)),
         h('div', {}, h('small', { class: 'muted' }, t('connections')), h('div', {}, (a.active != null ? a.active : '—') + ' / ' + (a.max || '—'))),
         h('div', {}, h('small', { class: 'muted' }, t('created')), h('div', {}, a.created ? new Date(a.created).toLocaleDateString() : '—')),
@@ -1402,6 +1402,7 @@ const App = {
       h('div', { class: 'row gap wrap' },
         Playlists.mode() !== 'merged' && p.id !== Playlists.activeId() ? h('button', { class: 'btn sm primary', onclick: () => { Playlists.setActive(p.id); this.cat = 'all'; this.loadCatalog().then(() => { this.section = 'settings'; this.render(); }); } }, t('useThis')) : null,
         Playlists.all().length > 1 ? h('label', { class: 'switch-row sm' }, h('span', {}, t('includeMerged')), (() => { const c = h('input', { type: 'checkbox', class: 'switch' }); c.checked = p.merge !== false; c.addEventListener('change', () => { Playlists.update(p.id, { merge: c.checked }); if (Playlists.mode() === 'merged') this.loadCatalog().then(() => { this.section = 'settings'; this.render(); }); }); return c; })()) : null,
+        p.type === 'xtream' ? h('button', { class: 'btn sm' + (a.error ? ' primary' : ''), html: ic('info'), onclick: () => SubDoctor.open(p) }, h('span', {}, t('sdBtn'))) : null,
         h('button', { class: 'icon-btn', title: t('refresh'), html: ic('refresh'), onclick: async () => { try { await Accounts.refresh(p.id); } catch {} this.renderExpiryBanner(); this.renderSettings(); } }),
         h('button', { class: 'icon-btn', title: t('edit'), html: ic('edit'), onclick: () => { const m = UI.modal(t('edit'), this.playlistForm(p, () => { m.close(); this.loadCatalog(true); this.renderSettings(); })); } }),
         h('button', { class: 'icon-btn', title: t('delete'), html: ic('trash'), onclick: async () => { if (await UI.confirm(t('delete'), p.name + '?')) { Playlists.remove(p.id); if (!Playlists.all().length) return location.reload(); this.data = null; this.loadCatalog().then(() => { this.section = 'settings'; this.render(); }); } } })));
@@ -1545,7 +1546,7 @@ const MultiView = {
     const chk = await Conn.canOpenExtra(item.pl);
     if (!chk.ok) { UI.alert(t('connLimitTitle'), t('connLimit', { n: chk.max })); return; }
     const video = h('video', { playsinline: true, muted: true, autoplay: true }); video.muted = i !== this.audio;
-    Conn.open('mv' + i, 'multiview', item.pl);
+    Conn.open('mv' + i, 'multiview', item.pl, item.name);
     const tile = { item, video, engine: null }; this.tiles[i] = tile; this.render(App.content);
     try { tile.engine = await attachStream(video, prov.streamUrl(item), { live: true, onFatal: () => { UI.toast(t('errPlay') + ': ' + item.name); } }); }
     catch { UI.toast(t('errPlay')); }

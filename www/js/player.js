@@ -327,7 +327,7 @@ const Player = {
   async startAttempt() {
     const a = this.attempts[this.attemptIdx]; if (!a) return this.showError();
     $('.p-spin', this.el).classList.remove('hidden');
-    Conn.open('main', 'main', a.pl);
+    Conn.open('main', 'main', a.pl, this.item && (this.item.seriesName ? this.item.seriesName + ' S' + this.item.season + 'E' + this.item.episode : this.item.name));
     const myIdx = this.attemptIdx;
     const exo = Exo.wanted() && !this._forceWeb && !/^demo:/.test(a.url); this.useEngine(exo);
     try {
