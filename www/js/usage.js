@@ -1,4 +1,4 @@
-/* DOOM IPTV — internet data used: per day, split by Live / Movies / Series (+ the rest of the app).
+/* DOOM IPTV — internet data used: per day, split by Live / Movies / Series / Downloads (+ the rest of the app).
    Android app: the system's own count of this app's traffic (exact), shared out to whatever was playing.
    Elsewhere: what the player loaded (hls.js fragments, mpegts.js speed over time, or the bytes the
    browser fed to the decoder) — pictures and lists are not counted there. */
@@ -7,17 +7,17 @@ Object.assign(I18N.en, {
   usage: 'Data usage', usageOpen: 'Open the dashboard', usageHint: 'Internet used per day, week and month — total and per section',
   uToday: 'Today', uWeek: 'Last 7 days', uMonth: 'This month', uLast30: 'Last 30 days', uOther: 'Browsing & pictures', uTotal: 'Total',
   uReset: 'Reset counters', uResetAsk: 'Delete all data-usage history?', uExact: 'Counted by Android for this app (exact).',
-  uApprox: 'Counted from what the player loaded (pictures and lists not included).', uNone: 'Nothing used yet', uPerDay: 'Per day'
+  uApprox: 'Counted from what the player loaded and what was downloaded (pictures and lists not included).', uDownloads: 'Downloads', uNone: 'Nothing used yet', uPerDay: 'Per day'
 });
 Object.assign(I18N.ar, {
   usage: 'استهلاك الإنترنت', usageOpen: 'فتح لوحة الاستهلاك', usageHint: 'الإنترنت المستهلك يومياً وأسبوعياً وشهرياً — الإجمالي ولكل قسم',
   uToday: 'اليوم', uWeek: 'آخر 7 أيام', uMonth: 'هذا الشهر', uLast30: 'آخر 30 يوماً', uOther: 'التصفح والصور', uTotal: 'الإجمالي',
   uReset: 'تصفير العدّاد', uResetAsk: 'حذف كل سجل استهلاك الإنترنت؟', uExact: 'محسوب من أندرويد لهذا التطبيق (دقيق).',
-  uApprox: 'محسوب مما حمّله المشغل (الصور والقوائم غير محسوبة).', uNone: 'لا يوجد استهلاك بعد', uPerDay: 'لكل يوم'
+  uApprox: 'محسوب مما حمّله المشغل وما تم تنزيله (الصور والقوائم غير محسوبة).', uDownloads: 'التحميلات', uNone: 'لا يوجد استهلاك بعد', uPerDay: 'لكل يوم'
 });
 
-const USAGE_SECS = ['live', 'movies', 'series', 'other'];
-const USAGE_COLORS = { live: '#ef4444', movies: '#3b82f6', series: '#a855f7', other: '#94a3b8' };
+const USAGE_SECS = ['live', 'movies', 'series', 'downloads', 'other'];
+const USAGE_COLORS = { live: '#ef4444', movies: '#3b82f6', series: '#a855f7', downloads: '#22c55e', other: '#94a3b8' };
 
 const Usage = {
   key: 'doomUsage', d: null, mode: '',
@@ -29,6 +29,14 @@ const Usage = {
     if (!(bytes > 0) || !isFinite(bytes)) return;
     const day = this.load().days[this.dayKey()] || (this.d.days[this.dayKey()] = {});
     day[sec] = (day[sec] || 0) + Math.round(bytes); this.save();
+  },
+  /* bytes a download brought in. On Android the system's count already contains them (the downloader runs inside
+     the app), so they are kept aside and taken out of that count at the next tick instead of being added twice;
+     elsewhere nothing else counts them, so they are added straight away. */
+  dl(bytes) {
+    if (!(bytes > 0)) return;
+    if (this.mode === 'android' || this.mode === '') this._dlPend = (this._dlPend || 0) + bytes;
+    else this.add('downloads', bytes);
   },
   /* what is playing right now → which section the data belongs to */
   section() {
@@ -44,10 +52,15 @@ const Usage = {
       const b = await this.nativeBytes();
       if (b != null) {
         this.mode = 'android';
-        if (this._nb != null && b >= this._nb) this.add(this.section(), b - this._nb);
+        if (this._nb != null && b >= this._nb) {
+          const all = b - this._nb, dl = Math.min(all, this._dlPend || 0);   // the downloads' share of this stretch
+          this.add('downloads', dl); this.add(this.section(), all - dl);
+          this._dlPend = (this._dlPend || 0) - dl;
+        } else this._dlPend = 0;
         this._nb = b; return;
       }
       this.mode = 'player';
+      if (this._dlPend) { this.add('downloads', this._dlPend); this._dlPend = 0; }
     }
     // elsewhere: the player's own count, per stream
     const e = typeof Player !== 'undefined' && Player.open_ && Player.engine;
@@ -64,7 +77,7 @@ const Usage = {
   },
   /* totals over the last n days (n = 1 today, 7 week) or since the 1st of this month (n = 'month') */
   sum(n) {
-    const out = { live: 0, movies: 0, series: 0, other: 0, total: 0 }, now = Clock.now(), today = this.dayKey(now);
+    const out = { live: 0, movies: 0, series: 0, downloads: 0, other: 0, total: 0 }, now = Clock.now(), today = this.dayKey(now);
     for (const [k, v] of Object.entries(this.load().days)) {
       let inside;
       if (n === 'month') inside = k.slice(0, 7) === today.slice(0, 7);
@@ -79,7 +92,7 @@ const Usage = {
     const mb = b / 1048576; if (mb < 1024) return (mb < 10 ? mb.toFixed(1) : Math.round(mb)) + ' MB';
     const gb = mb / 1024; return (gb < 10 ? gb.toFixed(2) : gb.toFixed(1)) + ' GB';
   },
-  label(s) { return s === 'other' ? t('uOther') : t(s); },
+  label(s) { return s === 'other' ? t('uOther') : s === 'downloads' ? t('uDownloads') : t(s); },
 
   /* ---------- the dashboard ---------- */
   open() {
@@ -110,10 +123,10 @@ const Usage = {
       for (let i = 29; i >= 0; i--) { const k = this.dayKey(new Date(now.getTime() - i * 864e5)); days.push([k, this.load().days[k] || {}]); }
       const dmax = Math.max(1, ...days.map(([, v]) => USAGE_SECS.reduce((a, x) => a + (v[x] || 0), 0)));
       const chart = h('div', { class: 'u-chart' });
-      for (const [k, v] of days) {
+      for (const [i, [k, v]] of days.entries()) {
         const tot = USAGE_SECS.reduce((a, x) => a + (v[x] || 0), 0), col = h('div', { class: 'u-col', title: k + ' · ' + this.fmt(tot) });
         for (const x of USAGE_SECS) if (v[x]) col.appendChild(h('i', { style: { height: (v[x] / dmax * 100) + '%', background: USAGE_COLORS[x] } }));
-        chart.appendChild(h('div', { class: 'u-day' }, col, h('small', {}, k.slice(8))));
+        chart.appendChild(h('div', { class: 'u-day' }, col, h('small', {}, (29 - i) % 5 === 0 ? String(+k.slice(8)) : '\u00a0')));
       }
       box.appendChild(h('div', { class: 'u-card' }, h('h4', {}, t('uLast30'), h('small', {}, t('uPerDay') + ' · ' + t('uToday') + ': ' + this.fmt(this.sum(1).total))), chart,
         h('div', { class: 'u-legend' }, ...USAGE_SECS.filter(x => x !== 'other' || this.mode === 'android').map(x => h('span', {}, h('i', { style: { background: USAGE_COLORS[x] } }), this.label(x))))));

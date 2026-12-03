@@ -90,13 +90,13 @@ const Downloads = {
     }
     const dl = nativeDL();
     if (dl) {
-      let lastSave = Date.now();
+      let lastSave = Date.now(), seen = null;   // seen: bytes at the last event, for the data-usage count
       await new Promise((res, rej) => {
         let sub = null, over = false;
         const end = (fn, x) => { if (over) return; over = true; this.waits.delete(d.id); Promise.resolve(sub).then(s => s && s.remove && s.remove()).catch(() => {}); fn(x); };
         sub = dl.addListener('dl', e => {
           if (!e || e.id !== dlFile(d)) return;
-          if (e.bytes != null) d.bytes = e.bytes; if (e.total) d.total = e.total;
+          if (e.bytes != null) { if (seen != null && e.bytes > seen) Usage.dl(e.bytes - seen); seen = e.bytes; d.bytes = e.bytes; } if (e.total) d.total = e.total;
           if (e.state === 'progress') { this.emit(); if (Date.now() - lastSave > 3000) { lastSave = Date.now(); LS.set('downloads', this.list); } }
           else if (e.state === 'done') { d.nativeFile = e.path; d.status = 'done'; end(res); }
           else if (e.state === 'error') end(rej, new Error(e.msg || 'download failed'));
@@ -109,7 +109,7 @@ const Downloads = {
     const fs = nativeFS();
     if (fs) { // iOS app: native downloader writes straight to app storage
       const path = 'doom/' + d.id + '.' + d.ext;
-      const sub = await fs.addListener('progress', p => { if (p.url === url) { d.bytes = p.bytes; d.total = p.contentLength; this.emit(); } });
+      const sub = await fs.addListener('progress', p => { if (p.url === url) { if (p.bytes > d.bytes) Usage.dl(p.bytes - d.bytes); d.bytes = p.bytes; d.total = p.contentLength; this.emit(); } });
       try { const r = await fs.downloadFile({ url, path, directory: 'DATA', recursive: true, progress: true }); d.nativePath = r.path || path; d.status = 'done'; }
       finally { sub && sub.remove && sub.remove(); }
       return;
@@ -125,7 +125,7 @@ const Downloads = {
     try {
       for (;;) {
         const { done, value } = await reader.read(); if (done) break;
-        await sink.write(value); d.bytes += value.byteLength;
+        await sink.write(value); d.bytes += value.byteLength; Usage.dl(value.byteLength);
         if (sink.idx !== d.chunks) { d.chunks = sink.idx; }
         if (Date.now() - lastSave > 2000) { lastSave = Date.now(); this.emit(); LS.set('downloads', this.list); }
       }
