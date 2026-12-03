@@ -31,6 +31,26 @@ const fmtTime = s => {
   const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
   return (hh ? hh + ':' + String(mm).padStart(2, '0') : mm) + ':' + String(ss).padStart(2, '0');
 };
+/* the length of a movie / episode, in seconds. Servers send it in many shapes: seconds (Xtream duration_secs: 2427),
+   "HH:MM:SS", "MM:SS" or "H:MM", minutes ("45", "45 min", "1h 30m"). A bare number used to be read as minutes
+   everywhere, so an episode of 2427 s showed as "40h 27m". A bare number above 300 is seconds (nothing is 5 hours
+   long in minutes-land, few things are under 5 minutes); two parts: under 5 is H:MM ("1:45"), else MM:SS ("40:27"). */
+const lenSecs = v => {
+  if (v == null || v === '' || v === 0) return 0;
+  const s = String(v).trim();
+  if (/^\d+(\.\d+)?$/.test(s)) { const n = +s; return n > 300 ? Math.round(n) : Math.round(n * 60); }
+  const c = s.match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/);
+  if (c) { const a = +c[1], b = +c[2]; return c[3] != null ? a * 3600 + b * 60 + +c[3] : a < 5 ? a * 3600 + b * 60 : a * 60 + b; }
+  const hh = s.match(/(\d+)\s*(?:h|hr|hrs|hour|hours|ساعة|ساعات|س)\b/i), mm = s.match(/(\d+)\s*(?:m|min|mins|minute|minutes|دقيقة|دقائق|د)\b/i);
+  if (hh || mm) return (hh ? +hh[1] * 3600 : 0) + (mm ? +mm[1] * 60 : 0);
+  const n = parseInt(s, 10); return n > 0 ? (n > 300 ? n : n * 60) : 0;
+};
+/* → "1h 45m" / "40m" (Arabic: "1س 45د" / "40د"); '' when unknown */
+const fmtLen = v => {
+  const sec = lenSecs(v); if (!sec) return '';
+  const m = Math.max(1, Math.round(sec / 60)), H = t('hShort'), M = t('mShort');
+  return m >= 60 ? Math.floor(m / 60) + H + (m % 60 ? ' ' + (m % 60) + M : '') : m + M;
+};
 const fmtBytes = b => {
   if (!b) return '0 B';
   const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0;
@@ -76,7 +96,7 @@ const I18N = {
     timeUp: 'Viewing time is over', timeUpSub: 'Enter the PIN to keep watching.', outsideHours: 'Viewing is not allowed at this hour',
     locked: 'Locked', hideCat: 'Hide category', unhideCat: 'Show category',
     speed: 'Speed', aspect: 'Aspect', brightness: 'Brightness', volume: 'Volume', audio: 'Audio', subtitles: 'Subtitles', off: 'Off', loadSub: 'Load subtitle file…',
-    fit: 'Fit', fill: 'Fill / Zoom', stretch: 'Stretch', original: 'Original', sleep: 'Sleep timer', minutes: 'min', nextEp: 'Next episode', channels: 'Channels',
+    hShort: 'h', mShort: 'm', fit: 'Fit', fill: 'Fill / Zoom', stretch: 'Stretch', original: 'Original', sleep: 'Sleep timer', minutes: 'min', nextEp: 'Next episode', channels: 'Channels',
     nowPlaying: 'Now', next: 'Next', noEpg: 'No guide data', catchup: 'Catch-up', pip: 'Picture in picture', landOn: 'Landscape, full screen', landOff: 'Screen follows the phone', pipNo: 'This device does not offer picture in picture', fullscreen: 'Full screen', info: 'Info',
     dlQueued: 'Queued', dlStarted: 'Download started', dlAddedQueue: 'Added to the download queue', dlWaiting: 'Waiting for a free connection (a video is playing)', dlConnBusy: 'The server refused: the subscription\'s connections are busy. Try again in a minute', dlGone: 'The file is no longer on the server', dlSaving: 'Saving to the device\'s Downloads…', dlSavedTo: 'Saved in', dlRunning: 'Downloading', dlPaused: 'Paused', dlDone: 'Ready offline', dlError: 'Failed', pause: 'Pause', resumeDl: 'Resume', playOffline: 'Play offline',
     storageUsed: 'Storage used', saveFile: 'Save file', schedule: 'Schedule recording', start: 'Start', duration: 'Duration (minutes)', scheduled: 'Scheduled', recording: 'Recording',
@@ -111,7 +131,7 @@ const I18N = {
     timeUp: 'انتهى وقت المشاهدة', timeUpSub: 'أدخل رمز PIN للاستمرار.', outsideHours: 'المشاهدة غير مسموحة في هذا الوقت',
     locked: 'مقفل', hideCat: 'إخفاء الفئة', unhideCat: 'إظهار الفئة',
     speed: 'السرعة', aspect: 'الأبعاد', brightness: 'الإضاءة', volume: 'الصوت', audio: 'الصوت', subtitles: 'الترجمة', off: 'إيقاف', loadSub: 'تحميل ملف ترجمة…',
-    fit: 'ملائمة', fill: 'ملء / تكبير', stretch: 'تمديد', original: 'الأصلي', sleep: 'مؤقت النوم', minutes: 'د', nextEp: 'الحلقة التالية', channels: 'القنوات',
+    hShort: 'س', mShort: 'د', fit: 'ملائمة', fill: 'ملء / تكبير', stretch: 'تمديد', original: 'الأصلي', sleep: 'مؤقت النوم', minutes: 'د', nextEp: 'الحلقة التالية', channels: 'القنوات',
     nowPlaying: 'الآن', next: 'التالي', noEpg: 'لا يوجد دليل برامج', catchup: 'إعادة البث', pip: 'صورة داخل صورة', landOn: 'ملء الشاشة بالعرض', landOff: 'الشاشة بتلف مع الموبايل', pipNo: 'الجهاز ده مش بيدعم تصغير الفيديو (صورة داخل صورة)', fullscreen: 'ملء الشاشة', info: 'معلومات',
     dlQueued: 'في الانتظار', dlStarted: 'بدأ التحميل', dlAddedQueue: 'اتضاف لقائمة التحميل', dlWaiting: 'في انتظار اتصال متاح (فيه فيديو شغال)', dlConnBusy: 'السيرفر رفض: اتصالات الاشتراك مشغولة. جرّب تاني بعد دقيقة', dlGone: 'الملف مبقاش موجود على السيرفر', dlSaving: 'جارِ الحفظ في مجلد التنزيلات…', dlSavedTo: 'اتحفظ في', dlRunning: 'جارِ التنزيل', dlPaused: 'متوقف مؤقتاً', dlDone: 'جاهز بدون إنترنت', dlError: 'فشل', pause: 'إيقاف مؤقت', resumeDl: 'استئناف', playOffline: 'تشغيل بدون إنترنت',
     storageUsed: 'المساحة المستخدمة', saveFile: 'حفظ الملف', schedule: 'جدولة تسجيل', start: 'البداية', duration: 'المدة (دقائق)', scheduled: 'مجدول', recording: 'جارِ التسجيل',
@@ -323,7 +343,7 @@ class XtreamProvider {
   async movieInfo(id) {
     const j = await fetchJSON(this.api('get_vod_info', '&vod_id=' + id));
     const i = (j && j.info) || {};
-    return { plot: i.plot || i.description || '', cast: i.cast || i.actors || '', director: i.director || '', genre: i.genre || '', duration: i.duration || '', rating: ratingOf(i),
+    return { plot: i.plot || i.description || '', cast: i.cast || i.actors || '', director: i.director || '', genre: i.genre || '', duration: i.duration_secs || i.duration || i.episode_run_time || '', rating: ratingOf(i),
       backdrop: (Array.isArray(i.backdrop_path) ? i.backdrop_path[0] : i.backdrop_path) || '', img: i.movie_image || i.cover_big || '', trailer: i.youtube_trailer || '', year: yearOf(i, ''),
       ext: (j && j.movie_data && j.movie_data.container_extension) || null };
   }

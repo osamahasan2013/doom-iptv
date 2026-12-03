@@ -356,7 +356,7 @@ const TvHome = {
     if (this.cn && it.type !== 'live' && !it._more) return this.pcard(it, list);
     const p = it._p; const live = it.type === 'live';
     const bd = it.bd || this.bdc[keyOf(it)] || '';
-    const sub = p ? (() => { const left = Math.max(0, (p.dur - p.pos) / 60); return left >= 60 ? t('hLeft', { h: Math.floor(left / 60), m: Math.round(left % 60) }) : t('minLeft', { n: Math.max(1, Math.round(left)) }); })()
+    const sub = p ? (() => { const left = Math.max(1, Math.round((p.dur - p.pos) / 60)); return left >= 60 ? t('hLeft', { h: Math.floor(left / 60), m: left % 60 }) : t('minLeft', { n: Math.max(1, Math.round(left)) }); })()
       : [it.type === 'movie' ? t('movie') : it.type === 'series' ? t('show') : t('channel'), it.year].filter(Boolean).join(' · ');
     const title = p && p.item.seriesName ? p.item.seriesName + ' · ' + t('sShort') + p.item.season + t('epShort') + p.item.episode
       : it.type === 'episode' && it.seriesName ? it.seriesName + ' · ' + t('sShort') + it.season + t('epShort') + it.episode : it.name;
@@ -397,7 +397,7 @@ const TvHome = {
     try { info = it.type === 'movie' ? await provOf(it).movieInfo(it.id, it) : {}; } catch {}
     if (this.info.size > 300) this.info.clear(); this.info.set(k, info || {}); return info || {};
   },
-  dur(s) { if (!s) return ''; const m = String(s).match(/(\d+):(\d+)(?::(\d+))?/); let mins = m ? (m[3] != null ? +m[1] * 60 + +m[2] : +m[1]) : parseInt(s, 10); if (!mins) return ''; return mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + 'm'; },
+  dur(s) { return fmtLen(s); },   // one reader for every length the servers send (see fmtLen in core.js)
   async show(it, first, card) {
     if (!it || !this.el || this.view.mode === 'detail') return; if (this.cur !== it) Trailer.stop(); this.cur = it; const me = it; clearTimeout(this._trT);
     const p = it._p; const name = p && p.item.seriesName ? p.item.seriesName : it.name;

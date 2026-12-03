@@ -1019,7 +1019,7 @@ const App = {
         h('div', { class: 'detail-meta' },
           h('h2', {}, it.name),
           h('div', { class: 'chips' }, (info.year || it.year) ? h('span', { class: 'chip' }, info.year || it.year) : null, (info.rating || it.rating) ? h('span', { class: 'chip', html: ic('star') + ' ' + (info.rating || it.rating) }) : null,
-            info.duration ? h('span', { class: 'chip' }, info.duration) : null, info.genre ? h('span', { class: 'chip' }, info.genre) : null,
+            fmtLen(info.duration) ? h('span', { class: 'chip' }, fmtLen(info.duration)) : null, info.genre ? h('span', { class: 'chip' }, info.genre) : null,
             Playlists.mode() === 'merged' ? h('span', { class: 'chip' }, t('source') + ': ' + Playlists.label(it.pl) + (it.alts ? ' +' + it.alts.length : '')) : null),
           info.plot ? h('p', { class: 'plot' }, info.plot) : null,
           info.director ? h('p', { class: 'muted small' }, h('b', {}, t('director') + ': '), info.director) : null,
@@ -1064,7 +1064,7 @@ const App = {
         const p = Progress.get(e); const dl = Downloads.find(e);
         const row = h('div', { class: 'ep-row', tabindex: 0 },
           h('div', { class: 'ep-thumb' }, this.imgEl(e.img, e.name), p && p.dur ? h('div', { class: 'prog' }, h('i', { style: { width: (p.done ? 100 : p.pos / p.dur * 100) + '%' } })) : null),
-          h('div', { class: 'ep-txt' }, h('div', { class: 'ep-t' }, `${e.episode}. ${e.name}`, p && p.done ? h('span', { class: 'ok', html: ' ' + ic('check') }) : null), e.plot ? h('div', { class: 'muted small clamp2' }, e.plot) : null, e.duration ? h('div', { class: 'muted small' }, e.duration) : null),
+          h('div', { class: 'ep-txt' }, h('div', { class: 'ep-t' }, `${e.episode}. ${e.name}`, p && p.done ? h('span', { class: 'ok', html: ' ' + ic('check') }) : null), e.plot ? h('div', { class: 'muted small clamp2' }, e.plot) : null, fmtLen(e.duration) ? h('div', { class: 'muted small' }, fmtLen(e.duration)) : null),
           h('div', { class: 'ep-acts' },
             h('button', { class: 'icon-btn' + (Lists.inAny(e) ? ' on' : ''), title: t('addToList'), html: ic('star'), onclick: ev => { ev.stopPropagation(); UI.listPicker(e, () => drawEps()); } }),
             h('button', { class: 'icon-btn' + (dl ? ' on' : ''), title: t('download'), html: dl && dl.status === 'done' ? ic('check') : ic('download'), onclick: ev => { ev.stopPropagation(); Downloads.add(e); drawEps(); } })));
