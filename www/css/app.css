@@ -903,3 +903,18 @@ body.in-pip .player { cursor: none; }
 .p-ask-c i.run { width: 100%; transition: width 10s linear; }
 .player.asking > :not(.p-stage):not(.p-ask) { visibility: hidden; }
 body.tv .p-ask-in { width: min(600px, 88vw); } body.tv .p-ask-t { font-size: 24px; } body.tv .p-ask-b .btn { font-size: 18px; padding: 12px 20px; }
+
+/* ---------- top bar: never squeezed, never on top of each other ----------
+   With the title, two round buttons, the sort and subscription pickers and the search on one line, a TV with
+   a large interface size ran out of room: the pickers were squeezed (the sort picker down to its icon), the
+   search ran off the screen, and on some TVs the buttons ended up over the title. Now nothing in the bar
+   shrinks below its size: what does not fit moves down to a second line. */
+.topbar { flex-wrap: wrap; row-gap: 10px; }
+.top-title { flex: 1 1 160px; min-width: 120px; overflow-wrap: normal; word-break: normal; }
+.top-tools { flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
+.top-tools > * { flex-shrink: 0; }
+.top-tools > .search { flex: 1 1 260px; min-width: 220px; max-width: 640px; }
+@media (max-width: 600px) { .top-tools > .search { flex: 1 1 100%; max-width: none; min-width: 0; } .top-tools > .sub-pill { flex: 1 1 auto; flex-shrink: 1; min-width: 0; } }
+.th-top.tight .th-link .tl { display: none; }
+.th-top.tight .th-link { padding: 8px; }
+.th-top.tight2 .th-tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; }   /* still too wide: the tabs slide inside their own bar */

@@ -28,6 +28,7 @@ const TvHome = {
     this.open_ = true; document.body.classList.add('th-on'); this.el.classList.remove('hidden'); this.el.classList.toggle('cn', this.cn);
     this.view = { mode: 'home' }; this.stack = []; this.render(); this.pickFeatured(); this.show(this.feat[0] || null, true); this.startRotate(); this.tick();
     clearInterval(this._clk); if (!this._clkL) { this._clkL = 1; window.addEventListener('doom:clock', () => this.tick()); }
+    if (!this._fitL) { this._fitL = 1; window.addEventListener('resize', () => { clearTimeout(this._fitT); this._fitT = setTimeout(() => this.fitTop(), 200); }); }
     setTimeout(() => { const b = $('.th-play', this.el); if (document.body.classList.contains('tv') && b) b.focus({ preventScroll: true }); }, 80);
   },
   close() {
@@ -101,8 +102,8 @@ const TvHome = {
             tab('t-ser', ic('series'), t('series'), () => this.go({ mode: 'sec', sec: 'series' })),
             tab('t-new', ic('trend'), t('latest'), () => this.go({ mode: 'latest' }))),
           h('div', { class: 'th-right' },
-            (() => { const b = h('button', { class: 'th-link' }, h('span', { html: ic('swap') }), t('accounts')); b.addEventListener('click', () => this.leave('settings')); return b; })(),
-            (() => { const b = h('button', { class: 'th-link th-upd' }, h('span', { html: ic('refresh') }), t('update')); b.addEventListener('click', async () => { b.classList.add('busy'); await App.refreshLibrary(); b.classList.remove('busy'); this.refresh(); }); return b; })(),
+            (() => { const b = h('button', { class: 'th-link' }, h('span', { html: ic('swap') }), h('span', { class: 'tl' }, t('accounts'))); b.addEventListener('click', () => this.leave('settings')); return b; })(),
+            (() => { const b = h('button', { class: 'th-link th-upd' }, h('span', { html: ic('refresh') }), h('span', { class: 'tl' }, t('update'))); b.addEventListener('click', async () => { b.classList.add('busy'); await App.refreshLibrary(); b.classList.remove('busy'); this.refresh(); }); return b; })(),
             h('div', { class: 'th-clock' }, h('b', {}), h('small', {})))),
         h('section', { class: 'th-hero' },
           h('div', { class: 'th-pst' }, h('img', { alt: '', referrerpolicy: 'no-referrer' })),
@@ -167,10 +168,21 @@ const TvHome = {
     return 0;
   },
   scrollTop() { const m = $('.th-main', this.el); if (m) m.scrollTop = 0; const b = $('.th-play', this.el); b && b.focus({ preventScroll: true }); this.startRotate(); },
+  /* the header (tabs, Accounts, Update, clock) on one line: when it does not fit — large interface size, small
+     screen — the two buttons keep only their icons, so the clock stays on the screen. Measured, not guessed from
+     the screen size, so it holds for every size setting and every TV. */
+  fitTop() {
+    const top = this.el && $('.th-top', this.el); if (!top || !top.offsetParent) return;
+    top.classList.remove('tight', 'tight2');
+    const over = () => top.scrollWidth > top.clientWidth + 1 || [...top.children].some(c => c.getBoundingClientRect().right > top.getBoundingClientRect().right + 1);
+    if (over()) top.classList.add('tight');
+    if (over()) top.classList.add('tight2');
+  },
   tick() {
     if (!this.el) return; const d = Clock.now();
     $('.th-clock b', this.el).textContent = Clock.time(d);
     $('.th-clock small', this.el).textContent = Clock.date(d);
+    this.fitTop();
     /* re-tick right on the minute so the clock never lags behind */
     clearTimeout(this._clkT); this._clkT = setTimeout(() => this.tick(), 60000 - (d.getSeconds() * 1000 + d.getMilliseconds()) + 50);
   },
@@ -197,6 +209,7 @@ const TvHome = {
   },
   /* rows for the current view; long pages get a few rows at a time while you scroll */
   render(keep) {
+    requestAnimationFrame(() => this.fitTop());
     if (!this.el) return;
     const v = this.view, box = $('.th-rows', this.el);
     const had = keep && document.activeElement && box.contains(document.activeElement);
