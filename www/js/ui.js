@@ -1493,7 +1493,7 @@ const App = {
         if (e.repeat && SpatialNav.busy) { e.preventDefault(); return; }
         const d = dirs[k]; const a = document.activeElement;
         if (!a || a === document.body) { this.ensureFocus(); e.preventDefault(); return; }
-        if (tgt.matches && tgt.matches('input[type=range]') && (d === 'left' || d === 'right')) {   // adjust the slider; at its end, move on (a full volume bar used to trap the focus)
+        if (tgt.matches && tgt.matches('input[type=range]') && !(tgt.closest('.p-ctrls') && !tgt.classList.contains('adj')) && (d === 'left' || d === 'right')) {   // adjust the slider; at its end, move on. In the player's control bar a slider is passed over like a button unless OK put it in adjust mode
           const v = +tgt.value, lo = +tgt.min || 0, hi = tgt.max === '' ? 100 : +tgt.max, up = (d === 'right') !== (getComputedStyle(tgt).direction === 'rtl');
           if (up ? v < hi : v > lo) return;
         }

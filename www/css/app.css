@@ -918,3 +918,7 @@ body.tv .p-ask-in { width: min(600px, 88vw); } body.tv .p-ask-t { font-size: 24p
 .th-top.tight .th-link .tl { display: none; }
 .th-top.tight .th-link { padding: 8px; }
 .th-top.tight2 .th-tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; }   /* still too wide: the tabs slide inside their own bar */
+/* the volume slider while it is being adjusted with the remote (OK on it) */
+.player .p-vol.adj { outline: 3px solid var(--accent) !important; outline-offset: 4px; border-radius: 6px; }
+/* rows that are off the screen are not styled, laid out or drawn on each move (the browser keeps their last size) */
+.th-rows > .th-sec { content-visibility: auto; contain-intrinsic-size: auto 320px; }

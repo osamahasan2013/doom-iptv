@@ -181,6 +181,7 @@ const Player = {
     seek.addEventListener('input', () => { this.seeking = true; const d = this.dur(); $('.p-cur', el).textContent = fmtTime(seek.value / 1000 * d); seek.style.setProperty('--p', seek.value / 10 + '%'); this.showUI(); });
     seek.addEventListener('change', () => { const d = this.dur(); this.seekTo(seek.value / 1000 * d); this.seeking = false; });
     $('.p-vol', el).addEventListener('input', e => this.setVolume(e.target.value / 100));
+    $('.p-vol', el).addEventListener('blur', e => e.target.classList.remove('adj'));
     $('.p-subfile', el).addEventListener('change', e => this.loadSubFile(e.target.files[0]));
     this.bindVideo(v);
     el.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !this._touch) this.showUI(); });
@@ -191,6 +192,11 @@ const Player = {
 
   bindVideo(v) {
     ['playing', 'pause', 'waiting', 'canplay', 'loadedmetadata', 'seeked'].forEach(ev => v.addEventListener(ev, () => this.onMediaEvent(ev)));
+    // leaving the app (Home, another app, screen off): keep the place right now — Android may close the app later
+    if (!this._bgL) { this._bgL = 1; const keep = () => { if (this.open_) this.saveProgress(); Progress.flush(); };
+      document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); });
+      window.addEventListener('pagehide', keep);
+      try { const A = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App; A && A.addListener && A.addListener('pause', keep); } catch {} }
     v.addEventListener('ended', () => this.onEnded());
     v.textTracks && v.textTracks.addEventListener && v.textTracks.addEventListener('change', () => setTimeout(() => SubSync.apply(this.v), 50));
   },
@@ -616,7 +622,7 @@ const Player = {
     if (this.isTouch() && this.userTapped && !auto) return;
     this.uiTimer = setTimeout(() => {
       if (this.paused() || !$('.p-menu', this.el).classList.contains('hidden') || !$('.p-side', this.el).classList.contains('hidden') || !$('.p-sync', this.el).classList.contains('hidden')) return;
-      if (this.el.contains(document.activeElement) && document.activeElement.matches('input[type=range]')) return;
+      if (this.el.contains(document.activeElement) && document.activeElement.matches('.p-vol.adj')) return;
       this.el.classList.remove('ui');
     }, this._touch || matchMedia('(pointer: coarse)').matches ? 6000 : 3500);
   },
@@ -906,6 +912,16 @@ const Player = {
     const code = e.keyCode; const el = this.el;
     const k = code === 23 || e.key === 'Select' || e.key === 'Accept' ? 'Enter' : e.key; // remote OK button
     if (this._ask && this._ask.key(k)) return true;   // the "continue where you stopped?" question has the remote
+    /* the volume slider in the control bar: the arrows pass over it like a button (they used to start turning the
+       volume, so you could not get past it to the next / previous episode buttons). OK on it = adjust: ←/→ change
+       the volume, then OK / Back / ↑ / ↓ finish. */
+    { const a = document.activeElement;
+      if (a && a.classList && a.classList.contains('p-vol') && el.contains(a)) {
+        if (a.classList.contains('adj')) {
+          if (k === 'ArrowLeft' || k === 'ArrowRight') { const up = (k === 'ArrowRight') !== (getComputedStyle(a).direction === 'rtl'); this.setVolume(this.v.volume + (up ? .05 : -.05)); this.osd(t('volume') + ' ' + Math.round(this.v.volume * 100) + '%'); this.showUI(); e.preventDefault(); return true; }
+          if (k === 'Enter' || k === 'Escape' || k === 'Backspace' || k === 'GoBack' || k === 'BrowserBack' || code === 10009 || code === 461 || k === 'ArrowUp' || k === 'ArrowDown') { a.classList.remove('adj'); this.showUI(); e.preventDefault(); return true; }
+        } else if (k === 'Enter') { a.classList.add('adj'); this.osd(t('volume') + ' ' + Math.round(this.v.volume * 100) + '% — ← →'); this.showUI(); e.preventDefault(); return true; }
+      } }
     if (k === 'Enter' && code === 23) { // OK on a focused control presses it; otherwise it shows the controls / pauses
       const a = document.activeElement;
       if (a && el.contains(a) && a.matches('button, [data-a], input[type=checkbox]') && el.classList.contains('ui')) { a.click(); return true; }
@@ -927,13 +943,22 @@ const Player = {
     if (k === 'PageUp' || k === 'ChannelUp' || code === 427 || code === 33) { this.step(-1); return true; }
     if (k === 'PageDown' || k === 'ChannelDown' || code === 428 || code === 34) { this.step(1); return true; }
     if (e.target && e.target.matches && e.target.matches('input:not([type=range])')) return false;
+    /* ←/→ seek (10 s, held: faster) when the controls are hidden, or when the seek bar has the focus — the bar
+       itself used to take the arrow and move by one tiny step (0.1 %) */
+    if ((k === 'ArrowLeft' || k === 'ArrowRight') && !menuOpen) {
+      const a = document.activeElement, onSeek = a && a.classList && a.classList.contains('p-seek');
+      if (!uiShown || onSeek) { const fwd = (k === 'ArrowRight') !== (onSeek && getComputedStyle(a).direction === 'rtl'); this.skip(fwd ? 1 : -1); this.showUI(); e.preventDefault(); return true; }
+    }
     if (menuOpen || (uiShown && document.body.classList.contains('tv'))) { this.showUI(); return false; } // let spatial nav handle focus
     switch (k) {
       case ' ': case 'k': case 'Enter': if (k === 'Enter' && !uiShown) { this.showUI(); return true; } this.togglePlay(); this.showUI(); return true;
       case 'ArrowLeft': if (e.target.matches && e.target.matches('input[type=range]')) return false; this.skip(-1); this.showUI(); return true;
       case 'ArrowRight': if (e.target.matches && e.target.matches('input[type=range]')) return false; this.skip(1); this.showUI(); return true;
-      case 'ArrowUp': if (this.isLive() && this.ctx) { this.step(-1); return true; } this.setVolume(this.v.volume + .05); return true;
-      case 'ArrowDown': if (this.isLive() && this.ctx) { this.step(1); return true; } this.setVolume(this.v.volume - .05); return true;
+      // ↑ / ↓: only bring up the controls (the seek bar gets the focus, so ←/→ go on seeking); channels: CH+/CH−
+      case 'ArrowUp': case 'ArrowDown': {
+        this.showUI();
+        const f = document.activeElement; if (!(f && el.contains(f) && f.offsetParent)) { const sb = $('.p-seek', el); sb && sb.offsetParent && sb.focus({ preventScroll: true }); }
+        return true; }
       case 'f': this.toggleFS(); return true;
       case 'm': this.action('mute'); return true;
       case 'n': this.step(1); return true;

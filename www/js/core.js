@@ -578,12 +578,17 @@ const Progress = {
   set(it, pos, dur) {
     const k = keyOf(it);
     if (!dur || !isFinite(dur)) return;
-    const done = pos / dur > 0.93;
-    this.map[k] = { pos: done ? 0 : pos, dur, done: done || (this.map[k] && this.map[k].done) || false, ts: Date.now(),
+    /* watched to the end = done. The mark used to stay for good: an episode that once got to its end (e.g. a seek
+       near the end) never came back in Continue Watching when watched again and stopped part-way. Now watching it
+       again past the first minute makes it "in progress" again; only opening it for a moment keeps it done. */
+    const end = pos / dur > 0.93, old = this.map[k];
+    const done = end || !!(old && old.done && pos < 60);
+    this.map[k] = { pos: end ? 0 : pos, dur, done, ts: Date.now(),
       item: { type: it.type, id: it.id, pl: it.pl, name: it.name, img: it.img, seriesId: it.seriesId, season: it.season, episode: it.episode, ext: it.ext, url: it.url, seriesName: it.seriesName, seriesImg: it.seriesImg } };
     this.saveSoon();
   },
   saveSoon: debounce(function () { LS.set('progress', Progress.map); }, 800),
+  flush() { LS.set('progress', this.map); },   // now: the app is going to the background (Android may close it)
   continueList() {
     const v = Object.values(this.map).filter(p => !p.done && p.pos > 15 && p.item).sort((a, b) => b.ts - a.ts);
     const seen = new Set(); const out = [];
