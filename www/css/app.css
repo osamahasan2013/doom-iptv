@@ -879,3 +879,8 @@ body { overflow-wrap: break-word; }
    buttons was winning here: white text on white) */
 body.light .season-tabs .seg-btn.on { background: var(--accent); color: #fff; box-shadow: none; }
 .ep-txt .ep-t { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* the picture box is exactly the screen. In the grid that centred it, height:100% resolved to the video's own shape
+   (16:9 → 450 px tall on a 360 px tall 20:9 phone), so the box hung off the screen: "Fit" fitted the picture into a
+   box bigger than the screen (top and bottom cut) and Fit / Fill / Stretch all looked the same. Fixed-shape modes
+   (16:9, 4:3) set a size in px and are centred by the auto margins. */
+.p-stage > video { position: absolute; inset: 0; margin: auto; max-width: none; max-height: none; }

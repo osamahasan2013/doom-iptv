@@ -81,6 +81,8 @@ public class NativePlayer extends Plugin {
         }
         @Override public void onVideoSizeChanged(@NonNull VideoSize v) {
             JSObject o = new JSObject(); o.put("w", v.width); o.put("h", v.height); notifyListeners("size", o);
+            // PlayerView sets the picture's shape from the video after this; put the chosen mode back on top of it
+            main.post(() -> applyAspect(aspectMode));
         }
         @Override public void onTracksChanged(@NonNull Tracks t) { notifyListeners("tracks", tracksJson()); }
         @Override public void onPositionDiscontinuity(@NonNull Player.PositionInfo a, @NonNull Player.PositionInfo b, int reason) {
@@ -269,7 +271,13 @@ public class NativePlayer extends Plugin {
         return null;   // mp4, mkv, avi…: worked out from the file itself
     }
 
+    private String aspectMode = "fit";
+    /** fit: whole picture, bars if the shapes differ · fill: no bars, the overflow cut · stretch: the whole picture
+     *  pulled to the screen's shape (no bars, nothing cut) · 16:9 / 4:3 / 21:9: that shape, fitted.
+     *  The shape (incl. non-square pixels) comes from the video each time, so a fixed shape chosen before does not
+     *  stay behind when you go back to fit / fill / stretch. */
     private void applyAspect(String mode) {
+        aspectMode = mode == null ? "fit" : mode;
         if (view == null) return;
         int m = AspectRatioFrameLayout.RESIZE_MODE_FIT;
         if ("fill".equals(mode)) m = AspectRatioFrameLayout.RESIZE_MODE_ZOOM;
@@ -282,6 +290,10 @@ public class NativePlayer extends Plugin {
         if (content instanceof AspectRatioFrameLayout) {
             AspectRatioFrameLayout f = (AspectRatioFrameLayout) content;
             if (r > 0) { f.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT); f.setAspectRatio(r); }
+            else if (player != null) {
+                VideoSize vs = player.getVideoSize();
+                if (vs.width > 0 && vs.height > 0) f.setAspectRatio(vs.width * vs.pixelWidthHeightRatio / vs.height);
+            }
         }
     }
 
