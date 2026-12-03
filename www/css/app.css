@@ -852,3 +852,30 @@ body.tv .search-in:focus, body.tv .th-sin:focus, .search-in:focus-visible, .th-s
   .th-clock b { font-size: 24px; }
   .th-sin { font-size: 17px; }
 }
+
+/* ---------- long names with no spaces (e.g. "Stranger.Things.Tales.from.85.S01E01.1080p…") ----------
+   A word longer than its box does not break by itself: it spilled over the buttons next to it, or was cut in the
+   middle with no "…". Everywhere: a word that does not fit breaks inside its box. Titles that are limited to one or
+   two lines may break anywhere, so the limit ends them with "…" as with ordinary names. */
+body { overflow-wrap: break-word; }
+.c-title, .ep-t, .detail-meta h2, .th-sec h3, .th-title, .thd-title, .th-cap b, .th-gt, .thd-en, .thd-et, .sd-c .ellip,
+.ch-name, .list-name, .p-title, .modal-title, .modal h3, .top-title { overflow-wrap: anywhere; word-break: break-word; }
+.ep-txt, .dl-txt, .detail-meta, .th-hero-in, .thd-head { min-width: 0; }
+.ep-acts { flex: none; }   /* the buttons beside an episode keep their size; the name gives way */
+@media (max-width: 760px) {
+  /* cinema sections on a phone: categories as a sliding row on top, the posters get the full width under it
+     (side by side, the 290 px category list left the posters 16 px) */
+  .cn-sec { flex-direction: column; height: auto; gap: 12px; }
+  .cn-cats { width: auto; flex-direction: row; overflow-x: auto; overflow-y: hidden; gap: 8px; padding: 4px 0 6px; }
+  .cn-cat { padding: 8px 12px; font-size: 14px; white-space: nowrap; } .cn-cat span { max-width: 190px; }
+  .cn-gridbox { overflow: visible; padding: 0; }
+  /* episode rows on a phone: a smaller picture, so the name and summary have room */
+  .thd-ep { gap: 10px; padding: 8px 10px; }
+  .thd-en { width: 22px; font-size: 18px; }
+  .thd-et { width: 104px; }
+  .thd-epw { gap: 8px; } .thd-ea { width: 40px; height: 40px; }
+}
+/* light theme: the chosen season stays blue with white text (the light theme's white "selected" style for segment
+   buttons was winning here: white text on white) */
+body.light .season-tabs .seg-btn.on { background: var(--accent); color: #fff; box-shadow: none; }
+.ep-txt .ep-t { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
