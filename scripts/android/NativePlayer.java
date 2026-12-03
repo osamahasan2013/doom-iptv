@@ -229,6 +229,15 @@ public class NativePlayer extends Plugin {
             JSObject r = new JSObject(); r.put("ok", ok); call.resolve(r);
         });
     }
+    /** orient({ mode: landscape | portrait | auto }): hold the screen turned (the player's full-screen button) */
+    @PluginMethod public void orient(PluginCall call) {
+        final String m = call.getString("mode", "auto");
+        main.post(() -> {
+            if (getActivity() != null) getActivity().setRequestedOrientation("landscape".equals(m) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                : "portrait".equals(m) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            call.resolve();
+        });
+    }
     /** pipAuto({ on, w, h }): while a video plays, pressing Home shrinks it instead of leaving */
     @PluginMethod public void pipAuto(PluginCall call) {
         MainActivity.pipAuto = Boolean.TRUE.equals(call.getBoolean("on", false));

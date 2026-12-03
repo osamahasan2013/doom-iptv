@@ -420,6 +420,7 @@ const Player = {
     this.stopEngine(); if (this.v === this.nv) this.useEngine(false); clearInterval(this.tickIv); clearTimeout(this.sleepT); this.sleepT = 0; clearTimeout(this._ws1); clearTimeout(this._ws2); this._reconnected = false;
     this.open_ = false; this.el.classList.add('hidden'); document.body.classList.remove('playing'); this.pipSync(false);
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (this._land) { this._land = true; this.androidFS(); }   // leaving the player: the screen follows the phone again
     try { this.wake && this.wake.release(); } catch {} this.wake = null;
     App.onPlayerClosed && App.onPlayerClosed();
   },
@@ -578,7 +579,20 @@ const Player = {
     if (W / H > r) { v.style.height = '100%'; v.style.width = Math.round(H * r) + 'px'; } else { v.style.width = '100%'; v.style.height = Math.round(W / r) + 'px'; }
     v.style.objectFit = 'fill';
   },
+  /* Android app: the app is already full screen (system bars hidden). The browser's full screen there makes the
+     WebView hand the page to a separate black full-screen view — that covered the ExoPlayer picture (drawn behind
+     the page), so the picture went black while the sound went on. So on Android the button turns the screen to
+     landscape and holds it there (again: back to following the phone). */
+  androidFS() {
+    const P = this.pipPlugin && this.pipPlugin(); if (!P || !P.orient) return false;
+    this._land = !this._land;
+    Promise.resolve(P.orient({ mode: this._land ? 'landscape' : 'auto' })).catch(() => {});
+    const b = $('[data-a=fs]', this.el); if (b) b.innerHTML = this._land ? ic('fsExit') : ic('fs');
+    this.osd(this._land ? t('landOn') : t('landOff'));
+    return true;
+  },
   toggleFS() {
+    if (this.androidFS()) return;
     const d = document;
     if (d.fullscreenElement || d.webkitFullscreenElement) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
     const el = this.el, req = el.requestFullscreen || el.webkitRequestFullscreen;
