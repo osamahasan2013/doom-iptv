@@ -887,3 +887,19 @@ body.light .season-tabs .seg-btn.on { background: var(--accent); color: #fff; bo
 /* inside the picture-in-picture window (Android): only the video, no controls or messages */
 body.in-pip .player > :not(.p-stage):not(.p-xsub), body.in-pip .toast, body.in-pip .toasts, body.in-pip #toasts, body.in-pip .p-osd { display: none !important; }
 body.in-pip .player { cursor: none; }
+/* "continue where you stopped?" in the player */
+.p-ask { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(0,0,0,.55); }
+.p-ask-in { width: min(460px, 88vw); padding: 22px 24px 0; border-radius: 18px; background: rgba(14,18,32,.96); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 20px 60px rgba(0,0,0,.6); text-align: center; overflow: hidden; }
+.p-ask-t { font-size: 19px; font-weight: 800; color: #fff; margin-bottom: 14px; }
+.p-ask-p { position: relative; height: 6px; border-radius: 6px; background: rgba(255,255,255,.15); margin: 0 0 38px; }
+.p-ask-p b { position: absolute; inset: 0 auto 0 0; border-radius: 6px; background: var(--accent); }
+[dir=rtl] .p-ask-p b { inset: 0 0 0 auto; }
+.p-ask-p span { position: absolute; top: 10px; inset-inline: 0; font-size: 12.5px; color: #c3cbe0; }
+.p-ask-b { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 18px; }
+.p-ask-b .btn { min-width: 170px; justify-content: center; }
+.p-ask-b .btn:focus { outline: 3px solid #fff; outline-offset: 2px; }
+.p-ask-c { height: 3px; margin: 0 -24px; background: rgba(255,255,255,.08); }
+.p-ask-c i { display: block; height: 100%; width: 0; background: var(--accent); }
+.p-ask-c i.run { width: 100%; transition: width 10s linear; }
+.player.asking > :not(.p-stage):not(.p-ask) { visibility: hidden; }
+body.tv .p-ask-in { width: min(600px, 88vw); } body.tv .p-ask-t { font-size: 24px; } body.tv .p-ask-b .btn { font-size: 18px; padding: 12px 20px; }

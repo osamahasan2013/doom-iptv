@@ -162,6 +162,7 @@ const Player = {
       <div class="p-next hidden"></div>
       <div class="p-sync hidden"></div>
       <div class="p-err hidden"></div>
+      <div class="p-ask hidden"></div>
       <div class="p-resume hidden"></div>
       <input type="file" class="p-subfile hidden" accept=".srt,.vtt">`;
     document.body.appendChild(this.el);
@@ -309,8 +310,18 @@ const Player = {
       for (const a of item.alts || []) { const ai = Object.assign({}, item, a); const p2 = Playlists.provider(a.pl); if (p2) this.attempts.push({ url: p2.streamUrl(ai), pl: a.pl, live }); }
     }
     this.attemptIdx = 0; this._reconnected = false;
-    const pr = !live && !opts.url ? Progress.get(item) : null;
-    this.startAt = opts.startAt != null ? opts.startAt : (pr && pr.pos > 15 ? pr.pos : 0);
+    /* where to start. A downloaded file is the same movie/episode, so it shares the saved place with watching it
+       online (it used to be left out: opts.url). When nothing chose a place (opts.startAt), and there is one,
+       ask: carry on from there, or from the beginning. */
+    const pr = !live && !opts.catchup && !opts.recording ? Progress.get(item) : null;
+    const saved = pr && !pr.done && pr.pos > 15 ? pr.pos : 0;
+    let at = opts.startAt != null ? opts.startAt : saved;
+    if (opts.startAt == null && saved && Settings.get('askResume') !== false) {
+      const tok = this._openTok = (this._openTok || 0) + 1;
+      at = await this.askResume(saved, pr.dur);
+      if (tok !== this._openTok || !this.open_) return;   // closed, or something else opened meanwhile
+    }
+    this.startAt = at;
     await this.startAttempt();
     this.aspect = Settings.get('aspect') || 'fit'; this.applyAspect();
     this.setBrightness(this.brightness, true);
@@ -404,6 +415,7 @@ const Player = {
 
   close() {
     if (!this.open_) return;
+    if (this._ask) { this._openTok++; this._ask.end(); }
     this.saveProgress(true); clearInterval(this._nextIv); $('.p-next', this.el).classList.add('hidden');
     this.stopEngine(); if (this.v === this.nv) this.useEngine(false); clearInterval(this.tickIv); clearTimeout(this.sleepT); this.sleepT = 0; clearTimeout(this._ws1); clearTimeout(this._ws2); this._reconnected = false;
     this.open_ = false; this.el.classList.add('hidden'); document.body.classList.remove('playing'); this.pipSync(false);
@@ -499,6 +511,35 @@ const Player = {
     this.v.playbackRate = r; if (this.engine instanceof DemoEngine) this.engine.rate = r;
     $('[data-a=speed]', this.el).textContent = r + 'x'; this.osd(r + 'x');
   },
+  /* "Continue where you stopped?" — two buttons, the first is chosen by itself after 10 s. Remote: ←/→/↑/↓ move,
+     OK presses, Back closes the player. Resolves with the start time. */
+  askResume(pos, dur) {
+    const box = $('.p-ask', this.el);
+    return new Promise(done => {
+      const pct = dur ? Math.min(99, Math.round(pos / dur * 100)) : 0;
+      box.innerHTML = '';
+      const b1 = h('button', { class: 'btn primary', html: ic('play') }, h('span', {}, t('resumeFrom') + ' ' + fmtTime(pos)));
+      const b2 = h('button', { class: 'btn', html: ic('restart') }, h('span', {}, t('startOver')));
+      const bar = h('i');
+      box.append(h('div', { class: 'p-ask-in' },
+        h('div', { class: 'p-ask-t' }, t('resumeAsk')),
+        dur ? h('div', { class: 'p-ask-p' }, h('b', { style: { width: pct + '%' } }), h('span', {}, fmtTime(pos) + ' / ' + fmtTime(dur))) : null,
+        h('div', { class: 'p-ask-b' }, b1, b2), h('div', { class: 'p-ask-c' }, bar)));
+      box.classList.remove('hidden'); this.el.classList.add('asking');
+      let over = false;
+      const end = v => { if (over) return; over = true;  clearTimeout(tm); this._ask = null; box.classList.add('hidden'); box.innerHTML = ''; this.el.classList.remove('asking'); done(v); };
+      const tm = setTimeout(() => end(pos), 10000);
+      requestAnimationFrame(() => bar.classList.add('run'));
+      b1.addEventListener('click', () => end(pos)); b2.addEventListener('click', () => end(0));
+      this._ask = { end: () => end(pos), key: k => {
+        if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowDown') { (document.activeElement === b1 ? b2 : b1).focus(); return true; }
+        if (k === 'Enter') { (document.activeElement === b2 ? b2 : b1).click(); return true; }
+        return false;
+      } };
+      setTimeout(() => b1.focus(), 30);
+    });
+  },
+
   /* ---------- picture in picture ----------
      Android: the app's WebView has no picture-in-picture for <video> (requestPictureInPicture does not exist
      there), and the ExoPlayer picture is not a <video> at all — so the whole app shrinks into Android's own
@@ -652,8 +693,7 @@ const Player = {
     if (!this.ctx) return;
     const i = this.ctx.index + dir; if (i < 0 || i >= this.ctx.list.length) return;
     const it = this.ctx.list[i]; this.ctx.index = i;
-    const pr = it.type !== 'live' ? Progress.get(it) : null;
-    this.open(it, this.ctx, it.type === 'live' ? {} : { startAt: pr && !pr.done ? pr.pos || 0 : 0 });
+    this.open(it, this.ctx, {});
   },
 
   async loadEpg() {
@@ -851,6 +891,7 @@ const Player = {
   onKey(e) {
     const code = e.keyCode; const el = this.el;
     const k = code === 23 || e.key === 'Select' || e.key === 'Accept' ? 'Enter' : e.key; // remote OK button
+    if (this._ask && this._ask.key(k)) return true;   // the "continue where you stopped?" question has the remote
     if (k === 'Enter' && code === 23) { // OK on a focused control presses it; otherwise it shows the controls / pauses
       const a = document.activeElement;
       if (a && el.contains(a) && a.matches('button, [data-a], input[type=checkbox]') && el.classList.contains('ui')) { a.click(); return true; }

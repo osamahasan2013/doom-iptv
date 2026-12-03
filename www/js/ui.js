@@ -1034,7 +1034,7 @@ const App = {
     body.innerHTML = ''; body.appendChild(this.detailHead(it, info));
     const acts = $('.detail-actions', body); const pr = Progress.get(it);
     acts.append(...[
-      h('button', { class: 'btn primary', onclick: () => { m.close(); Player.open(it, null, pr && pr.pos > 15 ? {} : { startAt: 0 }); } }, h('span', { html: ic('play') }), pr && pr.pos > 15 ? t('resume') + ' ' + fmtTime(pr.pos) : t('play')),
+      h('button', { class: 'btn primary', onclick: () => { m.close(); Player.open(it, null, { startAt: pr && pr.pos > 15 && !pr.done ? pr.pos : 0 }); } }, h('span', { html: ic('play') }), pr && pr.pos > 15 ? t('resume') + ' ' + fmtTime(pr.pos) : t('play')),
       pr && pr.pos > 15 ? h('button', { class: 'btn', onclick: () => { m.close(); Player.open(it, null, { startAt: 0 }); } }, t('play')) : null,
       h('button', { class: 'btn', onclick: () => UI.listPicker(it) }, h('span', { html: ic('star') }), t('addToList')),
       h('button', { class: 'btn', onclick: () => Downloads.add(it) }, h('span', { html: ic('download') }), Downloads.find(it) ? t('downloads') : t('download')),
@@ -1106,7 +1106,7 @@ const App = {
     if (shuffle) { for (let i = queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [queue[i], queue[j]] = [queue[j], queue[i]]; } index = 0; }
     if (!queue.length) return;
     const it = queue[index]; const pr = it.type !== 'live' ? Progress.get(it) : null;
-    Player.open(it, { list: queue, index, kind: 'list', name: Lists.name(list) }, it.type === 'live' ? {} : { startAt: pr && !pr.done ? pr.pos || 0 : 0 });
+    Player.open(it, { list: queue, index, kind: 'list', name: Lists.name(list) }, {});
   },
   renderFavorites() {
     this.setTitle(t('favorites')); this.content.innerHTML = '';
@@ -1278,6 +1278,7 @@ const App = {
       row(t('defaultAspect'), sel('aspect', ASPECTS.map(a => [a, t(a) !== a ? t(a) : a]))),
       row(t('defaultSpeed'), sel('speed', SPEEDS.map(s => [s, s + 'x']))),
       row(t('autoNextAll'), sw(Settings.get('autoNext'), v => Settings.set('autoNext', v))),
+      row(t('askResumeS'), sw(Settings.get('askResume') !== false, v => Settings.set('askResume', v)), t('askResumeH')),
       row(t('nextLead'), sel('nextLead', [['0', t('nextLead0')], ['5', '5 ' + t('secs')], ['10', '10 ' + t('secs')], ['15', '15 ' + t('secs')]]), t('nextLeadHint')));
 
     /* parental */

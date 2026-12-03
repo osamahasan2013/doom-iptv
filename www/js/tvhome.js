@@ -371,7 +371,7 @@ const TvHome = {
     if (it.type === 'series') return App.openItem(it);
     const pr = Progress.get(it);
     if (fromCard) return App.openItem(it);
-    Player.open(it, null, { startAt: pr && !pr.done ? pr.pos || 0 : 0 });
+    Player.open(it, null, {});   // the player asks: continue or from the beginning
   },
   more(it) { if (!it) return; if (it._p && it._p.item.seriesId) { const s = App.findItem('series', it._p.item.seriesId, it._p.item.pl); if (s) return App.openItem(s); } if (it.type === 'live') return this.play(it); App.openItem(it._p ? (App.findItem('movies', it.id, it.pl) || it) : it); },
   updMy() { const on = this.cur && Lists.has('fav', this.cur); const b = $('.th-my', this.el); if (!b) return; b.classList.toggle('on', !!on); $('.pl', b).textContent = on ? '✓' : '+'; $('.tl', b).textContent = on ? t('inMyList') : t('myList'); },
