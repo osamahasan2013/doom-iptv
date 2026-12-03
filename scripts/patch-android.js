@@ -9,6 +9,13 @@ if (!x.includes('android.software.leanback')) {
 if (!x.includes('usesCleartextTraffic')) x = x.replace('<application', '<application android:usesCleartextTraffic="true" android:banner="@drawable/banner"');
 if (!x.includes('LEANBACK_LAUNCHER')) x = x.replace('<category android:name="android.intent.category.LAUNCHER" />', '<category android:name="android.intent.category.LAUNCHER" />\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />');
 x = x.replace(/android:screenOrientation="[^"]*"/g, '');
+// picture in picture: the player can shrink into a small window over other apps (the activity must allow it,
+// and must not restart when its size changes)
+if (!x.includes('supportsPictureInPicture')) x = x.replace(/(<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*?)(\s*>)/, (m, a, b) => {
+  a = a.replace(/android:configChanges="([^"]*)"/, (q, v) => 'android:configChanges="' + [...new Set(v.split('|').concat(['screenSize', 'smallestScreenSize', 'screenLayout', 'orientation']))].join('|') + '"');
+  return a + '\n            android:supportsPictureInPicture="true"\n            android:resizeableActivity="true"' + b;
+});
+if (!x.includes('supportsPictureInPicture')) console.warn('AndroidManifest: picture-in-picture not added (MainActivity not found)');
 // start on boot (optional, switched on in the app's settings)
 if (!x.includes('WRITE_EXTERNAL_STORAGE')) x = x.replace('<application', '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n    <application');   // saving a download into Downloads on Android 9 and older
 if (!x.includes('RECEIVE_BOOT_COMPLETED')) x = x.replace('<application', '<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <application');
@@ -165,6 +172,36 @@ public class MainActivity extends BridgeActivity {
             }
         }
         return super.dispatchKeyEvent(e);
+    }
+
+    // ---- picture in picture: the video in a small window over other apps ----
+    static volatile boolean pipAuto;           // a video is playing: pressing Home shrinks it instead of leaving
+    static volatile int pipW = 16, pipH = 9;  // the video's shape
+    private boolean wasPip;
+    public boolean enterPip() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
+        if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return false;
+        try {
+            int w = Math.max(1, pipW), h = Math.max(1, pipH);
+            float r = (float) w / h;   // Android accepts shapes between 1:2.39 and 2.39:1
+            if (r > 2.39f) { w = 239; h = 100; } else if (r < 1 / 2.39f) { w = 100; h = 239; }
+            android.app.PictureInPictureParams p = new android.app.PictureInPictureParams.Builder().setAspectRatio(new android.util.Rational(w, h)).build();
+            return enterPictureInPictureMode(p);
+        } catch (Exception e) { return false; }
+    }
+    @Override
+    public void onUserLeaveHint() { super.onUserLeaveHint(); if (pipAuto) enterPip(); }
+    @Override
+    public void onPictureInPictureModeChanged(boolean on, Configuration cfg) {
+        super.onPictureInPictureModeChanged(on, cfg);
+        wasPip = on;
+        if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().evaluateJavascript("window.DOOM_PIP&&window.DOOM_PIP(" + on + ")", null);
+    }
+    @Override
+    public void onStop() {
+        // the small window was closed (its X): the video stops instead of playing on unseen
+        if (wasPip && getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().evaluateJavascript("window.DOOM_PIP_CLOSED&&window.DOOM_PIP_CLOSED()", null);
+        super.onStop();
     }
 
     @Override

@@ -884,3 +884,6 @@ body.light .season-tabs .seg-btn.on { background: var(--accent); color: #fff; bo
    box bigger than the screen (top and bottom cut) and Fit / Fill / Stretch all looked the same. Fixed-shape modes
    (16:9, 4:3) set a size in px and are centred by the auto margins. */
 .p-stage > video { position: absolute; inset: 0; margin: auto; max-width: none; max-height: none; }
+/* inside the picture-in-picture window (Android): only the video, no controls or messages */
+body.in-pip .player > :not(.p-stage):not(.p-xsub), body.in-pip .toast, body.in-pip .toasts, body.in-pip #toasts, body.in-pip .p-osd { display: none !important; }
+body.in-pip .player { cursor: none; }

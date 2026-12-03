@@ -406,7 +406,7 @@ const Player = {
     if (!this.open_) return;
     this.saveProgress(true); clearInterval(this._nextIv); $('.p-next', this.el).classList.add('hidden');
     this.stopEngine(); if (this.v === this.nv) this.useEngine(false); clearInterval(this.tickIv); clearTimeout(this.sleepT); this.sleepT = 0; clearTimeout(this._ws1); clearTimeout(this._ws2); this._reconnected = false;
-    this.open_ = false; this.el.classList.add('hidden'); document.body.classList.remove('playing');
+    this.open_ = false; this.el.classList.add('hidden'); document.body.classList.remove('playing'); this.pipSync(false);
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     try { this.wake && this.wake.release(); } catch {} this.wake = null;
     App.onPlayerClosed && App.onPlayerClosed();
@@ -499,6 +499,34 @@ const Player = {
     this.v.playbackRate = r; if (this.engine instanceof DemoEngine) this.engine.rate = r;
     $('[data-a=speed]', this.el).textContent = r + 'x'; this.osd(r + 'x');
   },
+  /* ---------- picture in picture ----------
+     Android: the app's WebView has no picture-in-picture for <video> (requestPictureInPicture does not exist
+     there), and the ExoPlayer picture is not a <video> at all — so the whole app shrinks into Android's own
+     picture-in-picture window and shows only the video (body.in-pip). Works the same for both players.
+     Elsewhere (desktop, iPhone): the browser's own picture-in-picture. */
+  pipPlugin() { const C = window.Capacitor; return C && C.getPlatform && C.getPlatform() === 'android' && typeof capPlugin === 'function' ? capPlugin('NativePlayer') : null; },
+  pipShape() { const w = this.v && this.v.videoWidth, h = this.v && this.v.videoHeight; return w > 0 && h > 0 ? { w, h } : { w: 16, h: 9 }; },
+  async pip() {
+    const P = this.pipPlugin();
+    if (P && P.pip) {
+      try { const r = await P.pip(this.pipShape()); if (!r || !r.ok) UI.toast(t('pipNo')); } catch { UI.toast(t('pipNo')); }
+      return;
+    }
+    const v = this.v;
+    try {
+      if (document.pictureInPictureElement) return document.exitPictureInPicture();
+      if (v.requestPictureInPicture && document.pictureInPictureEnabled !== false) return await v.requestPictureInPicture();
+      if (v.webkitSetPresentationMode) return v.webkitSetPresentationMode(v.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture');
+      UI.toast(t('pipNo'));
+    } catch (e) { UI.toast(t('pipNo')); }
+  },
+  // while a video plays, pressing Home on Android shrinks it into the small window instead of leaving it
+  pipSync(on) {
+    const P = this.pipPlugin(); if (!P || !P.pipAuto) return;
+    const play = on !== false && this.open_ && this.v && !this.v.paused;
+    if (play === this._pipAuto) return; this._pipAuto = play;
+    Promise.resolve(P.pipAuto(Object.assign({ on: play }, this.pipShape()))).catch(() => {});
+  },
   applyAspect() {
     if (this.v.isNative) { Exo.call('aspect', { mode: this.aspect }); return; }
     const v = this.v, st = $('.p-stage', this.el); const a = this.aspect;
@@ -548,6 +576,7 @@ const Player = {
     clearTimeout(this._osdT); this._osdT = setTimeout(() => o.classList.add('hidden'), 900);
   },
   onMediaEvent(ev) {
+    if (ev === 'playing' || ev === 'pause' || ev === 'ended') this.pipSync();
     const spin = $('.p-spin', this.el);
     if (ev === 'waiting') spin.classList.remove('hidden');
     if (ev === 'playing' || ev === 'canplay' || ev === 'seeked') spin.classList.add('hidden');
@@ -652,7 +681,7 @@ const Player = {
       case 'reconnect': return this.reconnect(false);
       case 'mute': this.v.muted = !this.v.muted; $('[data-a=mute]', this.el).innerHTML = this.v.muted ? ic('mute') : ic('vol'); return;
       case 'fs': return this.toggleFS();
-      case 'pip': try { if (document.pictureInPictureElement) document.exitPictureInPicture(); else this.v.requestPictureInPicture().catch(() => {}); } catch {} return;
+      case 'pip': return this.pip();
       case 'fav': return UI.listPicker(this.item, () => this.setTitles());
       case 'stats': { const s = $('.p-stats', this.el); s.classList.toggle('hidden'); return this.renderStats(); }
       case 'speed': return this.menu(t('speed'), SPEEDS.map(r => ({ label: r + 'x', active: this.v.playbackRate === r, run: () => { this.setSpeed(r); Settings.set('speed', r); } })));
@@ -861,3 +890,7 @@ const Player = {
     return false;
   }
 };
+
+// Android tells the page when the app went into / out of the picture-in-picture window, and when that window was closed
+window.DOOM_PIP = on => { document.body.classList.toggle('in-pip', !!on); if (on && Player.open_) Player.applyAspect(); };
+window.DOOM_PIP_CLOSED = () => { document.body.classList.remove('in-pip'); try { if (Player.open_ && Player.v && !Player.v.paused) Player.v.pause(); } catch {} };

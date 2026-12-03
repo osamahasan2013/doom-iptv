@@ -9,6 +9,7 @@ import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.view.SurfaceView;
+import android.os.Build;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
@@ -212,7 +213,28 @@ public class NativePlayer extends Plugin {
     /** release: the player screen was closed */
     @PluginMethod public void release(PluginCall call) { main.post(() -> { releaseAll(); call.resolve(); }); }
 
-    @Override protected void handleOnPause() { main.post(() -> { if (player != null) player.setPlayWhenReady(false); }); }
+    // the app going to the background pauses the video — but not when it only shrank into the picture-in-picture window
+    @Override protected void handleOnPause() {
+        main.post(() -> {
+            boolean pip = Build.VERSION.SDK_INT >= 24 && getActivity() != null && getActivity().isInPictureInPictureMode();
+            if (player != null && !pip) player.setPlayWhenReady(false);
+        });
+    }
+
+    /** pip({ w, h }): shrink the app into a small window showing the video → { ok } (false: not on this device) */
+    @PluginMethod public void pip(PluginCall call) {
+        MainActivity.pipW = call.getInt("w", 16); MainActivity.pipH = call.getInt("h", 9);
+        main.post(() -> {
+            boolean ok = getActivity() instanceof MainActivity && ((MainActivity) getActivity()).enterPip();
+            JSObject r = new JSObject(); r.put("ok", ok); call.resolve(r);
+        });
+    }
+    /** pipAuto({ on, w, h }): while a video plays, pressing Home shrinks it instead of leaving */
+    @PluginMethod public void pipAuto(PluginCall call) {
+        MainActivity.pipAuto = Boolean.TRUE.equals(call.getBoolean("on", false));
+        if (call.getInt("w") != null) { MainActivity.pipW = call.getInt("w", 16); MainActivity.pipH = call.getInt("h", 9); }
+        call.resolve();
+    }
     @Override protected void handleOnDestroy() { main.post(this::releaseAll); }
 
     // ---------------------------------------------------------------------------------------------
