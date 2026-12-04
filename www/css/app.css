@@ -922,3 +922,17 @@ body.tv .p-ask-in { width: min(600px, 88vw); } body.tv .p-ask-t { font-size: 24p
 .player .p-vol.adj { outline: 3px solid var(--accent) !important; outline-offset: 4px; border-radius: 6px; }
 /* rows that are off the screen are not styled, laid out or drawn on each move (the browser keeps their last size) */
 .th-rows > .th-sec { content-visibility: auto; contain-intrinsic-size: auto 320px; }
+/* featured title on a narrow (portrait phone) screen: the poster used to float over the title, genre and story
+   (it is placed absolutely at the right, made for a wide TV screen). Here it takes its own small column beside the
+   text, so nothing sits on top of anything. */
+@media (max-width: 760px) {
+  .th-hero { flex-direction: row; align-items: flex-start; gap: 14px; flex-wrap: nowrap; }
+  .th-hero > .th-hero-in { flex: 1 1 auto; min-width: 0; max-width: none; }
+  .th-hero > .th-pst { position: static; order: 2; flex: 0 0 34%; max-width: 150px; inset: auto; align-self: flex-start; margin-top: 26px; }
+  .th-hero > .th-pst img { width: 100%; height: auto; max-height: none; }
+  .th-hero .th-title { font-size: 26px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .th-hero .th-plot { -webkit-line-clamp: 4; }
+  .th-hero .th-btns { flex-wrap: wrap; }
+}
+/* wide screens: the poster ends above the row of arrows / dots under the featured title (it covered the left arrow) */
+@media (min-width: 761px) { .th-hero > .th-pst { bottom: 62px; } }
