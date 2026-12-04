@@ -129,7 +129,7 @@ const TvHome = {
       const c = e.target.closest('.th-card');
       let dy = 0;
       if (c && this.cn && this.view.mode === 'home') { const sec = c.closest('.th-sec'), rows = sec && sec.parentElement; if (rows && rows.classList.contains('th-rows') && rows.scrollTop !== sec.offsetTop) { const b0 = rows.scrollTop; rows.scrollTop = sec.offsetTop; dy = rows.scrollTop - b0; } }
-      if (c) { const b = c.getBoundingClientRect(), dx = this.reveal(c, b); this.ringAt(c, b.left - dx, b.top - dy, b.width, b.height); } else this.ringTo(null);   // one measurement per move
+      if (c) { const b = c.getBoundingClientRect(), dx = this.reveal(c, b), q = this.ringBox(b); this.ringAt(c, q.x - dx, q.y - dy, q.w, q.h); } else this.ringTo(null);   // one measurement per move
       if (c && c._it && this.view.mode !== 'detail') { clearInterval(this._rot); this._rot = 0; clearTimeout(this._fT); if (c._it !== this.cur) Trailer.stop(); this._fT = setTimeout(() => this.show(c._it, false, c), 550); this.maybeMore(c); }
       else if (e.target.closest('.th-hero') && !this._rot) this.startRotate();
     });
@@ -137,6 +137,9 @@ const TvHome = {
     // keep the frame on the card when a list scrolls (mouse wheel, touch, pages loading)
     const follow = () => { if (this._rf) return; this._rf = requestAnimationFrame(() => { this._rf = 0; const a = document.activeElement; if (a && a.classList && a.classList.contains('th-card') && this.el.contains(a)) this.ringTo(a, true); }); };
     this.el.addEventListener('scroll', follow, true); addEventListener('resize', follow);
+    // …and when something above it changes size (the featured title / story of another title, a row filling in):
+    // the rows moved under the frame while it stayed where it was — above or below the card
+    if (window.ResizeObserver) { const ro = new ResizeObserver(follow); [$('.th-hero', this.el), $('.th-rows', this.el)].forEach(x => x && ro.observe(x)); }
     this.el.addEventListener('mouseover', e => { const c = e.target.closest('.th-card'); if (c && c._it && c._it !== this.cur && this.view.mode !== 'detail') { clearTimeout(this._fT); this._fT = setTimeout(() => this.show(c._it), 400); } });
   },
   ringAt(c, x, y, w, hh) {
@@ -145,12 +148,20 @@ const TvHome = {
     r.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`; r.classList.add('on');
     requestAnimationFrame(() => requestAnimationFrame(() => { if (document.activeElement === c) this.ringTo(c, true); }));   // after a page scroll
   },
+  /* the page may be scaled (CSS zoom: the TV fallback when the wide layout isn't honoured, or the text size setting).
+     Measured rectangles are then in screen pixels while the frame is placed in the page's own pixels, so the frame
+     landed off the card by the scale — further off the lower the row. Convert once per move. */
+  zk(o) { o = o || this.el.getBoundingClientRect(); return (this.el.offsetWidth && o.width / this.el.offsetWidth) || 1; },   // screen px per page px
+  ringBox(b) {
+    const o = this.el.getBoundingClientRect(), k = this.zk(o);
+    return { x: (b.left - o.left) / k, y: (b.top - o.top) / k, w: b.width / k, h: b.height / k };
+  },
   ringTo(c, now) {
     const r = this.ring; if (!r) return;
     if (!c) { r.classList.remove('on'); return; }
-    const b = c.getBoundingClientRect(), w = Math.round(b.width), hh = Math.round(b.height);
+    const b = this.ringBox(c.getBoundingClientRect()), w = Math.round(b.w), hh = Math.round(b.h);
     if (r._w !== w || r._h !== hh) { r.style.width = w + 'px'; r.style.height = hh + 'px'; r._w = w; r._h = hh; }
-    r.style.transform = `translate3d(${Math.round(b.left)}px, ${Math.round(b.top)}px, 0)`;
+    r.style.transform = `translate3d(${Math.round(b.x)}px, ${Math.round(b.y)}px, 0)`;
     if (!r.classList.contains('on')) r.classList.add('on');
     // the list may scroll right after this move (SpatialNav scrolls in the next frame): place it again then
     if (!now) requestAnimationFrame(() => requestAnimationFrame(() => { if (document.activeElement === c) this.ringTo(c, true); }));
@@ -161,10 +172,10 @@ const TvHome = {
     const w = row._box && row._boxW === innerWidth ? row._box : (row._box = row.getBoundingClientRect(), row._boxW = innerWidth, row._box), pad = 40;
     if (!row.classList.contains('th-grid')) {
       if (r.left < w.left + pad) dx = r.left - w.left - pad; else if (r.right > w.right - pad) dx = r.right - w.right + pad;
-      if (dx) { const before = row.scrollLeft; row.scrollLeft += dx; dx = row.scrollLeft - before; }
+      if (dx) { const before = row.scrollLeft; row.scrollLeft += dx / this.zk(); dx = row.scrollLeft - before; }   // scrolling is in page pixels
       return dx;
     }
-    { const mm = row.closest('.cn-gridbox') || $('.th-main', this.el), mr = mm.getBoundingClientRect(), q = r; if (q.top < mr.top + 30) mm.scrollTop -= mr.top + 30 - q.top; else if (q.bottom > mr.bottom - 30) mm.scrollTop += q.bottom - mr.bottom + 30; }
+    { const mm = row.closest('.cn-gridbox') || $('.th-main', this.el), mr = mm.getBoundingClientRect(), q = r; const k = this.zk(); if (q.top < mr.top + 30) mm.scrollTop -= (mr.top + 30 - q.top) / k; else if (q.bottom > mr.bottom - 30) mm.scrollTop += (q.bottom - mr.bottom + 30) / k; }
     return 0;
   },
   scrollTop() { const m = $('.th-main', this.el); if (m) m.scrollTop = 0; const b = $('.th-play', this.el); b && b.focus({ preventScroll: true }); this.startRotate(); },

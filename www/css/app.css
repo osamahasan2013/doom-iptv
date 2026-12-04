@@ -936,3 +936,12 @@ body.tv .p-ask-in { width: min(600px, 88vw); } body.tv .p-ask-t { font-size: 24p
 }
 /* wide screens: the poster ends above the row of arrows / dots under the featured title (it covered the left arrow) */
 @media (min-width: 761px) { .th-hero > .th-pst { bottom: 62px; } }
+/* the featured part keeps one height whatever is shown in it: room for a two-line title, the details line and a
+   two-line story is always kept. A one-line title or a title without a story made it shorter, a two-line title
+   taller, and every row under it moved up or down each time another title was featured. */
+@media (min-width: 761px) {
+  .th:not(.cn) .th-hero .th-title { min-height: 2.16em; display: -webkit-box; -webkit-box-pack: end; }
+  .th:not(.cn) .th-hero .th-meta { min-height: 1.6em; }
+  .th:not(.cn) .th-hero .th-plot { min-height: 3em; }
+  .th:not(.cn) .th-hero .th-kicker { min-height: 1.2em; }
+}

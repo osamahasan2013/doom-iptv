@@ -335,7 +335,10 @@ const FocusRing = {
   to(c) { this.cur = c; if (!c) { this.el.classList.remove('on'); return; } this.place(); this.el.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => { if (this.cur === c) this.place(); })); },
   place() {
     const c = this.cur; if (!c || !c.isConnected) return this.to(null);
-    const t = c.querySelector('.poster') || c, b = t.getBoundingClientRect(), pad = c.classList.contains('ch-card') ? 0 : 5;
+    const t = c.querySelector('.poster') || c, r = t.getBoundingClientRect(), pad = c.classList.contains('ch-card') ? 0 : 5;
+    // a scaled page (CSS zoom) measures in screen pixels but places in page pixels: convert, or the frame drifts off the card
+    const bd = document.body, k = (bd.offsetWidth && bd.getBoundingClientRect().width / bd.offsetWidth) || 1;
+    const b = { left: r.left / k, top: r.top / k, width: r.width / k, height: r.height / k };
     const w = Math.round(b.width + pad * 2), hh = Math.round(b.height + pad * 2);
     if (this._w !== w || this._h !== hh) { this.el.style.width = w + 'px'; this.el.style.height = hh + 'px'; this._w = w; this._h = hh; }
     this.el.style.transform = `translate3d(${Math.round(b.left - pad)}px, ${Math.round(b.top - pad)}px, 0)`;
