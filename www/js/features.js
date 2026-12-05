@@ -23,6 +23,15 @@ const nativeFS = () => isNative() && window.Capacitor.Plugins && window.Capacito
 const nativeDL = () => { const C = window.Capacitor; return C && C.getPlatform && C.getPlatform() === 'android' && C.isPluginAvailable && C.isPluginAvailable('Downloader') && typeof capPlugin === 'function' ? capPlugin('Downloader') : null; };
 const dlFile = d => d.id + '.' + (d.ext || 'mp4');
 const rawFetch = (...a) => (window.CapacitorWebFetch || fetch)(...a);
+/* Android: the app's own proxy keeps ONE connection per live channel and lets the player and a recording both
+   read from it (key: the channel's .ts address). null elsewhere (browser, desktop) and for non-TS sources. */
+function liveShare(item) {
+  if (!window.DOOM_LIVE || !item || item.type !== 'live') return null;
+  const prov = Playlists.provider(item.pl); if (!prov || prov instanceof DemoProvider) return null;
+  const src = prov instanceof XtreamProvider ? prov.streamUrl(item, { format: 'ts' }) : prov.streamUrl(item);
+  if (!/^https?:/i.test(src) || /\.m3u8?(\?|$)/i.test(src)) return null;
+  return { key: src, url: window.DOOM_LIVE + encodeURIComponent(src) };
+}
 
 /* ---------------- downloads ---------------- */
 const Downloads = {
@@ -196,16 +205,25 @@ const Recorder = {
   async start(item, minutes, existing) {
     const prov = Playlists.provider(item.pl);
     if (!prov) return;
+    const sh = liveShare(item);
+    const P = typeof Player !== 'undefined' ? Player : null, onScreen = P && P.open_ && P.item && !P.opts.url && !P.opts.catchup && P.item.type === 'live' && keyOf(P.item) === keyOf(item);
+    let join = false;   // the channel on screen: share its connection
     if (!(prov instanceof DemoProvider)) {
-      const c = await Conn.canOpenExtra(item.pl);
-      if (!c.ok) { UI.alert(t('connLimitTitle'), t('connLimit', { n: c.max })); if (existing) { existing.status = 'error'; existing.err = 'connections'; this.save(); } return; }
+      const c = await Conn.canOpenExtra(item.pl, sh && sh.key);
+      if (!c.ok && sh && onScreen) join = true;
+      else if (!c.ok) {
+        // honest about what is possible: the channel being watched can be recorded (Android app), another one needs a second connection
+        UI.alert(t('connLimitTitle'), t('connLimit', { n: c.max }) + '\n\n' + t(window.DOOM_LIVE ? 'recOtherCh' : 'recNeedsApp'));
+        if (existing) { existing.status = 'error'; existing.err = 'connections'; this.save(); } return;
+      }
     }
     const r = existing || { id: uid(), key: keyOf(item), pl: item.pl, item: { type: 'live', id: item.id, pl: item.pl, name: item.name, img: item.img, url: item.url }, bytes: 0, ts: Date.now() };
     if (!existing) this.list.unshift(r);
     r.status = 'recording'; r.started = Date.now(); r.minutes = minutes || r.minutes || 0; r.chunks = 0; this.save();
     UI.toast('● ' + t('recording') + ': ' + item.name);
-    const url = prov instanceof XtreamProvider ? prov.streamUrl(item, { format: 'ts' }) : prov.streamUrl(item);
-    Conn.open('rec:' + r.id, 'record', item.pl, item.name);
+    const url = sh ? sh.url : prov instanceof XtreamProvider ? prov.streamUrl(item, { format: 'ts' }) : prov.streamUrl(item);
+    Conn.open('rec:' + r.id, 'record', item.pl, item.name, sh && sh.key);
+    if (join || (sh && onScreen)) P.joinShare(sh);   // on screen: one connection for both, even when two are allowed
     const ctrl = new AbortController(); this.ctrls.set(r.id, ctrl);
     if (r.minutes) r.timer = setTimeout(() => this.stop(r), r.minutes * 60000);
     if (url.startsWith('demo:')) {

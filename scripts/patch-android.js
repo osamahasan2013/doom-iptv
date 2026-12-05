@@ -106,7 +106,7 @@ public class MainActivity extends BridgeActivity {
             proxy = new StreamProxy();
             new Thread(() -> { proxyPort = proxy.start(); runOnUiThread(this::markLan); }).start();
         }
-        if (proxyPort > 0) getBridge().getWebView().evaluateJavascript("window.DOOM_PROXY='http://127.0.0.1:" + proxyPort + "/v?u=';", null);
+        if (proxyPort > 0) getBridge().getWebView().evaluateJavascript("window.DOOM_PROXY='http://127.0.0.1:" + proxyPort + "/v?u=';window.DOOM_LIVE='http://127.0.0.1:" + proxyPort + "/live?u=';", null);
         String ip = PairServer.lanIp();
         String url = (ip != null && pair != null && pair.port() > 0) ? ("http://" + ip + ":" + pair.port() + pair.path()) : null;
         getBridge().getWebView().evaluateJavascript("window.DOOM_LAN={url:" + (url == null ? "null" : "'" + url + "'") + "};window.dispatchEvent(new Event('doom-lan'));", null);

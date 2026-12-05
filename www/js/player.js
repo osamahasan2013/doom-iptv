@@ -311,6 +311,9 @@ const Player = {
       // Android app: movies & episodes go through the built-in proxy (one connection to the server, so resuming
       // and seeking work on single-connection subscriptions); the direct address stays as the fallback
       if (!live && window.DOOM_PROXY && /^https?:/i.test(direct) && !/\.(m3u8|ts)(\?|$)/i.test(direct)) this.attempts.push({ url: window.DOOM_PROXY + encodeURIComponent(direct), pl: item.pl, live, proxied: true });
+      // a channel being recorded (Android): watch it through the recording's connection instead of opening a second one
+      const sh = live ? liveShare(item) : null;
+      if (sh && Recorder.isRecording(item)) this.attempts.push({ url: sh.url, mime: 'ts', pl: item.pl, live, share: sh.key });
       this.attempts.push({ url: direct, pl: item.pl, live });
       if (live && prov instanceof XtreamProvider) this.attempts.push({ url: prov.streamUrl(item, { format: Settings.get('liveFormat') === 'ts' ? 'm3u8' : 'ts' }), pl: item.pl, live });
       for (const a of item.alts || []) { const ai = Object.assign({}, item, a); const p2 = Playlists.provider(a.pl); if (p2) this.attempts.push({ url: p2.streamUrl(ai), pl: a.pl, live }); }
@@ -344,7 +347,8 @@ const Player = {
   async startAttempt() {
     const a = this.attempts[this.attemptIdx]; if (!a) return this.showError();
     $('.p-spin', this.el).classList.remove('hidden');
-    Conn.open('main', 'main', a.pl, this.item && (this.item.seriesName ? this.item.seriesName + ' S' + this.item.season + 'E' + this.item.episode : this.item.name));
+    Conn.open('main', 'main', a.pl, this.item && (this.item.seriesName ? this.item.seriesName + ' S' + this.item.season + 'E' + this.item.episode : this.item.name), a.share);
+    this.share = a.share || '';
     const myIdx = this.attemptIdx;
     const exo = Exo.wanted() && !this._forceWeb && !/^demo:/.test(a.url); this.useEngine(exo);
     try {
@@ -412,6 +416,15 @@ const Player = {
     $('[data-a=retry]', box).focus();
   },
 
+  /* start recording the channel on screen with a subscription that allows one connection: the player lets go of
+     its own connection and goes on through the shared one (a moment of loading), so both use a single connection */
+  joinShare(sh) {
+    if (!this.open_ || this.share === sh.key) return false;
+    this.attempts.splice(this.attemptIdx, 0, { url: sh.url, mime: 'ts', pl: this.item.pl, live: true, share: sh.key });
+    this.stopEngine(); $('.p-spin', this.el).classList.remove('hidden');
+    setTimeout(() => { if (this.open_) this.startAttempt(); }, 400);
+    return true;
+  },
   stopEngine(keepConn) {
     if (this.engine) { try { this.engine.destroy(); } catch {} this.engine = null; }
     try { this.v.pause(); this.v.srcObject = null; } catch {}

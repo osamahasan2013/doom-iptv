@@ -102,6 +102,7 @@ const I18N = {
     storageUsed: 'Storage used', saveFile: 'Save file', schedule: 'Schedule recording', start: 'Start', duration: 'Duration (minutes)', scheduled: 'Scheduled', recording: 'Recording',
     channel: 'Channel', mvHint: 'Tap a tile to pick a channel. Tiles available follow your subscription connection limit.', addChannel: 'Add channel', pickChannel: 'Pick a channel',
     connLimit: 'Your subscription allows {n} simultaneous connection(s). Close another stream first.', connLimitTitle: 'Connection limit reached',
+    recOtherCh: 'Recording a different channel needs another connection. The channel you are watching can be recorded on the same connection.', recNeedsApp: 'In the Android app, the channel you are watching is recorded over the same connection. Here a recording needs another one.',
     errPlay: 'Could not play this stream', retry: 'Retry', errLogin: 'Could not connect. Check the server, username and password.',
     errCors: 'The server blocked the request from the browser (CORS / mixed content). Use the Android/Windows app, or set an API proxy in Settings.',
     addedTo: 'Added to', removedFrom: 'Removed from', inLists: 'In lists', favDefault: 'Favorites', items: 'items', watched: 'Watched', episode: 'Episode',
@@ -137,6 +138,7 @@ const I18N = {
     storageUsed: 'المساحة المستخدمة', saveFile: 'حفظ الملف', schedule: 'جدولة تسجيل', start: 'البداية', duration: 'المدة (دقائق)', scheduled: 'مجدول', recording: 'جارِ التسجيل',
     channel: 'القناة', mvHint: 'اضغط على أي مربع لاختيار قناة. عدد المربعات حسب عدد الاتصالات المسموح بها في اشتراكك.', addChannel: 'إضافة قناة', pickChannel: 'اختر قناة',
     connLimit: 'اشتراكك يسمح بـ {n} اتصال في نفس الوقت. أغلق بثاً آخر أولاً.', connLimitTitle: 'تم الوصول لحد الاتصالات',
+    recOtherCh: 'تسجيل قناة غير التي تشاهدها يحتاج اتصالاً إضافياً. القناة المعروضة الآن يمكن تسجيلها على نفس الاتصال.', recNeedsApp: 'في تطبيق أندرويد تُسجَّل القناة المعروضة على نفس الاتصال. هنا يحتاج التسجيل اتصالاً إضافياً.',
     errPlay: 'تعذر تشغيل هذا البث', retry: 'إعادة المحاولة', errLogin: 'تعذر الاتصال. تأكد من رابط السيرفر واسم المستخدم وكلمة المرور.',
     errCors: 'السيرفر رفض الطلب من المتصفح (CORS / محتوى غير آمن). استخدم تطبيق أندرويد/ويندوز، أو أضف بروكسي API من الإعدادات.',
     addedTo: 'أُضيف إلى', removedFrom: 'أُزيل من', inLists: 'في القوائم', favDefault: 'المفضلة', items: 'عنصر', watched: 'تمت المشاهدة', episode: 'الحلقة',
@@ -718,12 +720,15 @@ const Parental = {
 /* ---------------- connection accounting (respects each subscription's limit) ---------------- */
 const Conn = {
   streams: new Map(), // id -> {kind, pl}
-  open(id, kind, pl, label) { this.streams.set(id, { kind, pl, label: label || '' }); },
+  // share: streams reading the same live channel through the app's shared connection (Android) count once
+  open(id, kind, pl, label, share) { this.streams.set(id, { kind, pl, label: label || '', share: share || '' }); },
   close(id) { this.streams.delete(id); if (!String(id).startsWith('dl:') && typeof Downloads !== 'undefined' && Downloads.list.some(d => d.status === 'waiting')) setTimeout(() => Downloads.pump(), 400); },
-  count(pl) { let n = 0; for (const [, v] of this.streams) if (v.pl === pl) n++; return n; },
+  count(pl) { const seen = new Set(); let n = 0; for (const [, v] of this.streams) if (v.pl === pl) { if (v.share) { if (seen.has(v.share)) continue; seen.add(v.share); } n++; } return n; },
+  shared(share) { if (share) for (const [, v] of this.streams) if (v.share === share) return true; return false; },
   /* true if one more concurrent stream on subscription `pl` stays within its allowed connections */
-  async canOpenExtra(pl) {
+  async canOpenExtra(pl, share) {
     const prov = Playlists.provider(pl); if (!prov) return { ok: false, max: 0 };
+    if (this.shared(share)) return { ok: true, max: (Accounts.get(pl) || {}).max || 1, joined: true };   // joins a connection already open
     let acc = Accounts.get(pl) || {}; let max = acc.max || 1, serverActive = 0;
     try { acc = await prov.account(); Accounts.set(pl, acc); max = acc.max || max; serverActive = acc.active || 0; } catch {}
     const local = this.count(pl);
