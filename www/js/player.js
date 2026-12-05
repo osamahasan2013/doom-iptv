@@ -340,9 +340,16 @@ const Player = {
     try { if (navigator.wakeLock) this.wake = await navigator.wakeLock.request('screen'); } catch {}
     clearInterval(this.tickIv); this.tickIv = setInterval(() => this.tick(), 250);
     if (!this.userTapped) this.showUI(true); else this.showUI();
-    if (document.body.classList.contains('tv')) setTimeout(() => $('[data-a=toggle]', this.el).focus(), 50);
+    if (document.body.classList.contains('tv')) setTimeout(() => this.focusSeek(), 50);   // ←/→ seek from the start (the play button took them)
   },
 
+  /* where the remote stands when the controls come up: the progress bar, so ←/→ seek. The controls used to come up
+     with the focus on a button (on opening: play/pause; after hiding: whatever button it was on), and then ←/→
+     moved between the buttons instead of seeking. The buttons are one press of ↓ away. Live (no bar): play/pause. */
+  focusSeek() {
+    const sb = $('.p-seek', this.el), f = sb && sb.offsetParent ? sb : $('[data-a=toggle]', this.el);
+    f && f.focus({ preventScroll: true });
+  },
   setCtx(ctx) { this.ctx = ctx; this.el.classList.toggle('has-ctx', !!ctx); },
   async startAttempt() {
     const a = this.attempts[this.attemptIdx]; if (!a) return this.showError();
@@ -939,6 +946,7 @@ const Player = {
       const a = document.activeElement;
       if (a && el.contains(a) && a.matches('button, [data-a], input[type=checkbox]') && el.classList.contains('ui')) { a.click(); return true; }
     }
+    { const a = document.activeElement; if (k === 'Enter' && a && a.classList && a.classList.contains('p-seek') && el.contains(a) && el.classList.contains('ui')) { this.togglePlay(); this.showUI(); e.preventDefault(); return true; } }
     const menuOpen = ['.p-menu', '.p-side', '.p-stats', '.p-sync'].some(x => !$(x, el).classList.contains('hidden'));
     if (this._nextShown && !menuOpen && this.nextKey(k, e)) { e.preventDefault(); return true; }
     const uiShown = el.classList.contains('ui');
@@ -960,17 +968,17 @@ const Player = {
        itself used to take the arrow and move by one tiny step (0.1 %) */
     if ((k === 'ArrowLeft' || k === 'ArrowRight') && !menuOpen) {
       const a = document.activeElement, onSeek = a && a.classList && a.classList.contains('p-seek');
-      if (!uiShown || onSeek) { const fwd = (k === 'ArrowRight') !== (onSeek && getComputedStyle(a).direction === 'rtl'); this.skip(fwd ? 1 : -1); this.showUI(); e.preventDefault(); return true; }
+      if (!uiShown || onSeek) { const fwd = (k === 'ArrowRight') !== (onSeek && getComputedStyle(a).direction === 'rtl'); this.skip(fwd ? 1 : -1); this.showUI(); if (!onSeek) this.focusSeek(); e.preventDefault(); return true; }
     }
     if (menuOpen || (uiShown && document.body.classList.contains('tv'))) { this.showUI(); return false; } // let spatial nav handle focus
     switch (k) {
-      case ' ': case 'k': case 'Enter': if (k === 'Enter' && !uiShown) { this.showUI(); return true; } this.togglePlay(); this.showUI(); return true;
+      case ' ': case 'k': case 'Enter': if (k === 'Enter' && !uiShown) { this.showUI(); this.focusSeek(); return true; } this.togglePlay(); this.showUI(); return true;
       case 'ArrowLeft': if (e.target.matches && e.target.matches('input[type=range]')) return false; this.skip(-1); this.showUI(); return true;
       case 'ArrowRight': if (e.target.matches && e.target.matches('input[type=range]')) return false; this.skip(1); this.showUI(); return true;
       // ↑ / ↓: only bring up the controls (the seek bar gets the focus, so ←/→ go on seeking); channels: CH+/CH−
       case 'ArrowUp': case 'ArrowDown': {
         this.showUI();
-        const f = document.activeElement; if (!(f && el.contains(f) && f.offsetParent)) { const sb = $('.p-seek', el); sb && sb.offsetParent && sb.focus({ preventScroll: true }); }
+        const f = document.activeElement; if (!uiShown || !(f && el.contains(f) && f.offsetParent)) this.focusSeek();
         return true; }
       case 'f': this.toggleFS(); return true;
       case 'm': this.action('mute'); return true;
