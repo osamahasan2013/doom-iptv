@@ -733,7 +733,19 @@ const Player = {
     if (!this.ctx) return;
     const i = this.ctx.index + dir; if (i < 0 || i >= this.ctx.list.length) return;
     const it = this.ctx.list[i]; this.ctx.index = i;
-    this.open(it, this.ctx, {});
+    this.openEntry(it, this.ctx, {}, dir);
+  },
+  /* an entry of a list being played in order: a series in it plays its episode to watch (where you stopped / next) */
+  async openEntry(it, ctx, opts = {}, dir = 1) {
+    if (!(it && it.type === 'series' && ctx && ctx.kind === 'list')) return this.open(it, ctx, opts);
+    const tok = this._entryTok = (this._entryTok || 0) + 1;
+    if (this.open_) { this.osd(it.name); $('.p-spin', this.el).classList.remove('hidden'); }
+    let ep = null; try { ep = await App.seriesEntry(it); } catch {}
+    if (tok !== this._entryTok) return;   // another press came in meanwhile
+    if (ep) return this.open(ep, ctx, opts);
+    const j = ctx.index + dir;   // nothing playable in that series: go on to the next one
+    if (j >= 0 && j < ctx.list.length) { ctx.index = j; return this.openEntry(ctx.list[j], ctx, opts, dir); }
+    if (this.open_) $('.p-spin', this.el).classList.add('hidden');
   },
 
   async loadEpg() {
@@ -859,16 +871,16 @@ const Player = {
     if (!side.classList.contains('hidden') && side.dataset.kind === 'list') { side.classList.add('hidden'); return; }
     $('.p-menu', this.el).classList.add('hidden'); side.dataset.kind = 'list';
     const list = this.ctx ? this.ctx.list : [];
-    side.innerHTML = `<div class="ps-head"><b>${this.item.type === 'live' ? t('channels') : t('episodes')}</b><input class="input sm ps-q" placeholder="${t('search')}"></div><div class="ps-list"></div>`;
+    side.innerHTML = `<div class="ps-head"><b>${this.ctx && this.ctx.kind === 'list' ? esc(this.ctx.name || t('myList')) : this.item.type === 'live' ? t('channels') : t('episodes')}</b><input class="input sm ps-q" placeholder="${t('search')}"></div><div class="ps-list"></div>`;
     const box = $('.ps-list', side);
     const render = q => {
       box.innerHTML = '';
       list.forEach((it, i) => {
         if (q && !it.name.toLowerCase().includes(q)) return;
         const b = h('button', { class: 'ps-item' + (i === (this.ctx && this.ctx.index) ? ' active' : '') },
-          it.type === 'live' ? h('img', { src: it.img || '', loading: 'lazy', alt: '', onerror: function () { this.style.visibility = 'hidden'; } }) : h('span', { class: 'ps-num' }, t('epShort') + it.episode),
-          h('span', { class: 'ps-name' }, it.type === 'live' ? (it.num ? it.num + '. ' : '') + it.name : it.name));
-        b.addEventListener('click', e => { e.stopPropagation(); this.ctx.index = i; this.open(it, this.ctx); });
+          it.type === 'live' ? h('img', { src: it.img || '', loading: 'lazy', alt: '', onerror: function () { this.style.visibility = 'hidden'; } }) : h('span', { class: 'ps-num' }, this.ctx && this.ctx.kind === 'list' ? String(i + 1) : t('epShort') + it.episode),
+          h('span', { class: 'ps-name' }, it.type === 'live' ? (it.num ? it.num + '. ' : '') + it.name : it.type === 'episode' && this.ctx && this.ctx.kind === 'list' ? (it.seriesName || '') + ` ${t('sShort')}${it.season} ${t('epShort')}${it.episode}` : it.name));
+        b.addEventListener('click', e => { e.stopPropagation(); this.ctx.index = i; this.openEntry(it, this.ctx); });
         box.appendChild(b);
       });
     };

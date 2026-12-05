@@ -1053,7 +1053,7 @@ const App = {
     const seasons = Object.keys(info.seasons || {}).sort((a, b) => +a - +b);
     body.innerHTML = ''; body.appendChild(this.detailHead(series, info));
     const acts = $('.detail-actions', body);
-    const nextUp = all.find(e => { const p = Progress.get(e); return p && !p.done && p.pos > 15; }) || all.find(e => !(Progress.get(e) || {}).done) || all[0];
+    const nextUp = App.epToPlay(all);
     if (nextUp) acts.appendChild(h('button', { class: 'btn primary', onclick: () => { m.close(); Player.open(nextUp, { list: all, index: all.indexOf(nextUp) }); } }, h('span', { html: ic('play') }), (Progress.get(nextUp) ? t('resume') : t('play')) + ` ${t('sShort')}${nextUp.season} ${t('epShort')}${nextUp.episode}`));
     acts.appendChild(h('button', { class: 'btn', onclick: () => UI.listPicker(series) }, h('span', { html: ic('star') }), t('addToList')));
     if (info.trailer) acts.appendChild(h('a', { class: 'btn', href: 'https://www.youtube.com/watch?v=' + encodeURIComponent(info.trailer), target: '_blank', rel: 'noopener' }, '▶ ' + t('trailer')));
@@ -1102,14 +1102,33 @@ const App = {
     if (it.type === 'episode') return Object.assign({}, it, { img: it.img || it.seriesImg });
     return this.findItem(it.type, it.id, it.pl) || (it.pl === FREE_ID ? FreeCat.live.find(x => x.id === it.id) || it : it);
   },
+  /* a favourites / own list played in order, like the episodes of a series: next / previous and "next up" at the
+     end go through the list. Series in it are played too (they used to be left out): the episode where you stopped,
+     the one after if you finished it, else the first. */
+  listQueue(items) { return items.filter(it => it && !it._more && this.itemAllowed(it)).map(it => this.listPlayable(it)); },
   playFromList(list, startIdx, shuffle) {
-    const entries = list.items.filter(it => it.type !== 'series' && this.itemAllowed(it));
+    const entries = list.items.filter(it => this.itemAllowed(it));
     let queue = entries.map(it => this.listPlayable(it));
     let index = Math.max(0, startIdx == null ? 0 : entries.findIndex(x => keyOf(x) === keyOf(list.items[startIdx])));
     if (shuffle) { for (let i = queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [queue[i], queue[j]] = [queue[j], queue[i]]; } index = 0; }
     if (!queue.length) return;
-    const it = queue[index]; const pr = it.type !== 'live' ? Progress.get(it) : null;
-    Player.open(it, { list: queue, index, kind: 'list', name: Lists.name(list) }, {});
+    Player.openEntry(queue[index], { list: queue, index, kind: 'list', name: Lists.name(list) }, {});
+  },
+  /* the episode a series in a list plays: where you stopped, else the one after the last finished, else the first */
+  async seriesEntry(s) {
+    const full = this.findItem('series', s.id, s.pl) || s;
+    const info = await provOf(full).seriesInfo(full.id, full);
+    return this.epToPlay(this.episodesFlat(info, full));
+  },
+  /* which episode "Play" means for a series: the last one watched if you stopped part-way, the one after it if you
+     finished it, else the first. (The series page took the first unfinished one: watching episode 2 to the end
+     still offered episode 1.) */
+  epToPlay(eps) {
+    if (!eps || !eps.length) return null;
+    let last = -1, ts = -1;
+    eps.forEach((e, i) => { const p = Progress.get(e); if (p && (p.ts || 0) >= ts) { ts = p.ts || 0; last = i; } });
+    if (last < 0) return eps[0];
+    return Progress.get(eps[last]).done ? eps[last + 1] || eps[0] : eps[last];
   },
   renderFavorites() {
     this.setTitle(t('favorites')); this.content.innerHTML = '';
@@ -1142,7 +1161,7 @@ const App = {
         h('button', { class: 'icon-btn pl-more', title: '⋯', html: ic('dots') }),
         h('button', { class: 'icon-btn pl-grip', title: t('reorderHint'), 'aria-label': t('reorderHint'), html: ic('grip') }));
       const idxNow = () => list.items.findIndex(x => keyOf(x) === keyOf(it));
-      const open = () => { if (it.type === 'series') return this.openItem(full); this.playFromList(list, idxNow()); };
+      const open = () => this.playFromList(list, idxNow());
       row.addEventListener('click', e => { if (e.target.closest('.pl-grip, .pl-more')) return; open(); });
       row.addEventListener('keydown', e => {
         if (e.key === 'Enter' && e.target === row) { e.preventDefault(); open(); }

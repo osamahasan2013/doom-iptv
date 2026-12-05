@@ -242,7 +242,9 @@ const TvHome = {
     const cont = sec => Progress.continueList().filter(p => !sec || (sec === 'series' ? !!p.item.seriesId : !p.item.seriesId)).slice(0, 30).map(p => {
       const m = p.item.seriesId ? null : App.findItem('movies', p.item.id, p.item.pl); return Object.assign({}, m || p.item, { _p: p });
     });
-    const lists = Lists.data.map(l => R(Lists.name(l), l.items.slice().reverse(), null));
+    // a list row knows its list: playing from it goes through the list in order (next / previous / next up)
+    const ul = (items, l) => Object.assign(items, { _ulist: l });
+    const lists = Lists.data.map(l => R(Lists.name(l), ul(l.items.slice().reverse(), l), null));
     if (v.mode === 'home') return [R(t('rowContinue'), cont()), R(t('rowNewMovies'), this.list('movies', 'added', 400), 'movies'), R(t('rowNewSeries'), this.list('series', 'added', 400), 'series'),
       R(t('rowTop'), [...this.list('movies', 'rating', 60), ...this.list('series', 'rating', 60)].sort((a, b) => (+b.rating) - (+a.rating))), lists[0], R(t('rowLive'), this.list('live', 'default', 400), 'live')].filter(Boolean);
     if (v.mode === 'lists') return lists.filter(Boolean);
@@ -335,7 +337,7 @@ const TvHome = {
       cats.push({ id: '__new', name: t(sec === 'movies' ? 'rowNewMovies' : 'rowNewSeries'), items: this.list(sec, 'added', 400) });
     }
     const fav = (Lists.data.find(l => l.id === 'fav') || { items: [] }).items.filter(x => (sec === 'live' ? x.type === 'live' : sec === 'series' ? x.type === 'series' || x.type === 'episode' : x.type === 'movie'));
-    if (fav.length) cats.push({ id: '__fav', name: t('rowFav'), items: fav.slice().reverse().map(x => x.type === 'episode' ? x : App.findItem(sec, x.id, x.pl) || x) });
+    if (fav.length) cats.push({ id: '__fav', name: t('rowFav'), items: Object.assign(fav.slice().reverse().map(x => x.type === 'episode' ? x : App.findItem(sec, x.id, x.pl) || x), { _ulist: Lists.data.find(l => l.id === 'fav') }) });
     for (const c of App.visibleCats(sec)) { const items = by.get(c.id); if (items && items.length) cats.push({ id: c.id, name: c.name, items }); }
     const col = h('div', { class: 'cn-cats' }), gbox = h('div', { class: 'cn-gridbox' });
     box.appendChild(h('div', { class: 'cn-sec' }, col, gbox));
@@ -392,6 +394,12 @@ const TvHome = {
     const p = it._p;
     if (p) { if (p.item.seriesId) return App.playEpisode(p.item); return Player.open(App.findItem('movies', p.item.id, p.item.pl) || p.item, null, { startAt: p.pos }); }
     if (it.type === 'live') return App.playLive(it, (list && list.length ? list : App.listFor('live', it.cat || 'all')).filter(x => x.type === 'live'));
+    if (list && list._ulist) {   // from a favourites / own list: the whole list in the order shown
+      const queue = App.listQueue(list), index = Math.max(0, queue.findIndex(x => keyOf(x) === keyOf(it)));
+      const ctx = { list: queue, index, kind: 'list', name: Lists.name(list._ulist) };
+      if (fromCard && it.type !== 'episode' && window.TvDetail && TvDetail.open(it, ctx)) return;
+      return Player.openEntry(queue[index], ctx, {});
+    }
     if (it.type === 'series') return App.openItem(it);
     const pr = Progress.get(it);
     if (fromCard) return App.openItem(it);

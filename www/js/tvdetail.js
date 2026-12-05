@@ -80,7 +80,7 @@ const Trailer = {
 };
 
 const TvDetail = {
-  open(it) { if (!it || !window.TvHome || !TvHome.open_) return false; Trailer.stop(); TvHome.go({ mode: 'detail', it }); return true; },
+  open(it, lctx) { if (!it || !window.TvHome || !TvHome.open_) return false; Trailer.stop(); TvHome.go({ mode: 'detail', it, lctx }); return true; },   // lctx: opened from a list, Play goes on through it
   /* called by TvHome.render for mode 'detail' */
   async render(box, v) {
     const it = v.it, me = v; const isS = it.type === 'series';
@@ -121,17 +121,20 @@ const TvDetail = {
   btn(icon, label, run, cls = '') { const b = h('button', { class: 'th-btn ' + cls }, icon ? h('span', { html: icon }) : null, h('span', { class: 'tl' }, label)); b.addEventListener('click', run); return b; },
   buttons(head, it, info, all) {
     const box = $('.thd-btns', head); box.innerHTML = ''; const isS = it.type === 'series';
+    const v = TvHome.view, lc = v && v.mode === 'detail' && v.lctx && keyOf(v.it) === keyOf(it) ? v.lctx : null;
+    const lctx = () => lc && Object.assign({}, lc, { list: lc.list.slice() });   // the list it was opened from (a fresh copy each play)
     if (isS) {
-      const next = all && (all.find(e => { const p = Progress.get(e); return p && !p.done && p.pos > 15; }) || all.find(e => !(Progress.get(e) || {}).done) || all[0]);
+      const next = all && App.epToPlay(all);
       if (next) {
         const p = Progress.get(next), lab = `${p && p.pos > 15 && !p.done ? t('resume') : t('play')} ${t('sShort')}${next.season} ${t('epShort')}${next.episode}`;
-        box.appendChild(this.btn(ic('play'), lab, () => Player.open(next, { list: all, index: all.indexOf(next) }), 'th-play'));
-        if (p && p.pos > 15 && !p.done) box.appendChild(this.btn(ic('refresh'), t('startOver'), () => Player.open(next, { list: all, index: all.indexOf(next) }, { startAt: 0 })));
+        const ctx = () => lctx() || { list: all, index: all.indexOf(next) };   // from a list: after this episode, the list goes on
+        box.appendChild(this.btn(ic('play'), lab, () => Player.open(next, ctx()), 'th-play'));
+        if (p && p.pos > 15 && !p.done) box.appendChild(this.btn(ic('refresh'), t('startOver'), () => Player.open(next, ctx(), { startAt: 0 })));
       } else box.appendChild(this.btn(ic('play'), t('play'), () => {}, 'th-play dim'));
     } else {
       const p = Progress.get(it), res = p && p.pos > 15 && !p.done;
-      box.appendChild(this.btn(ic('play'), res ? t('resume') + ' ' + fmtTime(p.pos) : t('play'), () => Player.open(it, null, res ? { startAt: p.pos } : { startAt: 0 }), 'th-play'));
-      if (res) box.appendChild(this.btn(ic('refresh'), t('startOver'), () => Player.open(it, null, { startAt: 0 })));
+      box.appendChild(this.btn(ic('play'), res ? t('resume') + ' ' + fmtTime(p.pos) : t('play'), () => Player.open(it, lctx(), res ? { startAt: p.pos } : { startAt: 0 }), 'th-play'));
+      if (res) box.appendChild(this.btn(ic('refresh'), t('startOver'), () => Player.open(it, lctx(), { startAt: 0 })));
     }
     if (info && info.trailer && Trailer.idOf(info.trailer)) box.appendChild(this.btn(ic('film'), t('watchTrailer'), () => Trailer.open(info.trailer, this.clean(it.name))));
     const fav = Lists.has('fav', it);
@@ -143,7 +146,7 @@ const TvDetail = {
     const seasons = Object.keys(info.seasons || {}).sort((a, b) => +a - +b);
     const wrap = h('div', { class: 'thd-eps-wrap' }); page.appendChild(wrap);
     if (!seasons.length) { wrap.appendChild(h('p', { class: 'th-empty' }, t('noEpisodes'))); return; }
-    const next = all.find(e => { const p = Progress.get(e); return p && !p.done && p.pos > 15; }) || all.find(e => !(Progress.get(e) || {}).done);
+    const next = App.epToPlay(all);
     const v = TvHome.view; let cur = v.season && seasons.includes(v.season) ? v.season : next ? String(next.season) : seasons[0];
     const pills = h('div', { class: 'thd-seasons' }), list = h('div', { class: 'thd-eps' });
     wrap.append(pills, list);
