@@ -155,17 +155,26 @@ const Downloads = {
     await dropChunks(d.id);
     const fs = nativeFS(); if (fs && d.nativePath) { try { await fs.deleteFile({ path: 'doom/' + d.id + '.' + d.ext, directory: 'DATA' }); } catch {} }
   },
-  async play(d) {
-    const it = Object.assign({}, d.item, { offline: true });
-    if (d.demoUrl) return Player.open(it, null, { url: d.demoUrl });
+  /* the finished downloads in the order shown, played like a favourites list: next / previous, the side panel and
+     "next up" at the end go through them. Each entry is opened from its own file (ctx.opener). */
+  queue() {
+    const done = this.list.filter(d => d.status === 'done');
+    const list = done.map(d => Object.assign({}, d.item, { offline: true, _dl: d.id }));
+    return { list, kind: 'list', name: t('downloads'), opener: (it, ctx, opts) => { const d = this.list.find(x => x.id === it._dl); return d && this.play(d, ctx, opts); } };
+  },
+  async play(d, ctx, extra) {
+    if (!ctx) { ctx = this.queue(); ctx.index = Math.max(0, ctx.list.findIndex(x => x._dl === d.id)); if (!ctx.list.length) ctx = null; }
+    const it = ctx ? ctx.list[ctx.index] : Object.assign({}, d.item, { offline: true });
+    const go = o => Player.open(it, ctx, Object.assign({}, extra || {}, o));
+    if (d.demoUrl) return go({ url: d.demoUrl });
     if (d.nativeFile) {   // through the app's local server: seeking works (the WebView's own file server can't seek)
       const px = window.DOOM_PROXY && /\/v\?u=$/.test(window.DOOM_PROXY) ? window.DOOM_PROXY.replace(/\/v\?u=$/, '/f?p=') + encodeURIComponent(d.nativeFile) : window.Capacitor.convertFileSrc('file://' + d.nativeFile);
-      return Player.open(it, null, { url: px, mime: MIME[d.ext] });
+      return go({ url: px, mime: MIME[d.ext] });
     }
-    if (d.nativePath) return Player.open(it, null, { url: window.Capacitor.convertFileSrc(d.nativePath) });
+    if (d.nativePath) return go({ url: window.Capacitor.convertFileSrc(d.nativePath) });
     const blob = await blobFromChunks(d.id, MIME[d.ext] || 'video/mp4');
     const url = URL.createObjectURL(blob);
-    Player.open(it, null, { url, mime: d.ext === 'ts' ? 'ts' : '' });
+    go({ url, mime: d.ext === 'ts' ? 'ts' : '' });
   },
   canSave(d) { return !d.nativePath; },   // iOS keeps files inside the app (no Downloads folder to copy to)
   async saveToDevice(d) {

@@ -737,6 +737,7 @@ const Player = {
   },
   /* an entry of a list being played in order: a series in it plays its episode to watch (where you stopped / next) */
   async openEntry(it, ctx, opts = {}, dir = 1) {
+    if (ctx && ctx.opener) return ctx.opener(it, ctx, opts);   // entries that open their own way (downloads: their file)
     if (!(it && it.type === 'series' && ctx && ctx.kind === 'list')) return this.open(it, ctx, opts);
     const tok = this._entryTok = (this._entryTok || 0) + 1;
     if (this.open_) { this.osd(it.name); $('.p-spin', this.el).classList.remove('hidden'); }
