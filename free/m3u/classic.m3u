@@ -29,8 +29,6 @@ https://gsn-cinevault-westerns-2-us.roku.wurl.tv/playlist.m3u8
 https://clshls.wns.live/hls/stream.m3u8
 #EXTINF:-1 tvg-logo="https://provider-static.plex.tv/epg/cms/production/028c779c-2a24-4782-a9e4-f66614e170df/FilmRise_ClassicTV_1500x1000_Dark_Logo.png" group-title="Classic",FilmRise Classic TV
 https://d2tv4k5moji5m7.cloudfront.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-lu4pzh9l4b57p/master.m3u8
-#EXTINF:-1 tvg-logo="https://i.imgur.com/25BhuOf.png" group-title="Classic",GEM Classic
-https://ca-rt.onetv.app/gemclassic/index-0.m3u8?token=onetv202
 #EXTINF:-1 tvg-logo="https://patefona.com/img/icon-512.png" group-title="Classic",Patefona TV
 https://tv.patefona.com/tv/live.m3u8
 #EXTINF:-1 tvg-logo="https://i.imgur.com/3iWzQqw.png" group-title="Kids",PBS Retro

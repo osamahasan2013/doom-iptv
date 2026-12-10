@@ -1,9 +1,9 @@
 {
  "v": 1,
- "updated": "2026-12-09T13:07:31+00:00",
- "checked_links": 18730,
+ "updated": "2026-12-10T15:39:10+00:00",
+ "checked_links": 18612,
  "strikes_to_remove": 2,
- "duration_sec": 601,
+ "duration_sec": 633,
  "sources": [
   {
    "id": "iptv-org",
@@ -11,7 +11,7 @@
    "home": "https://github.com/iptv-org/iptv",
    "ok": true,
    "fail_days": 0,
-   "live": 12506,
+   "live": 12455,
    "movies": 0,
    "series": 0
   },
@@ -27,16 +27,16 @@
   }
  ],
  "counts": {
-  "live": 9744,
-  "arabic": 383,
+  "live": 9740,
+  "arabic": 382,
   "movies": 0,
   "series": 0,
   "episodes": 0
  },
- "removed_today": 133,
+ "removed_today": 85,
  "results": {
-  "ok": 11269,
-  "restricted": 1198,
-  "fail": 6263
+  "ok": 11235,
+  "restricted": 1216,
+  "fail": 6161
  }
 }
